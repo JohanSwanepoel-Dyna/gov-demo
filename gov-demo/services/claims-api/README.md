@@ -10,6 +10,7 @@
 | `CONTROL_TOKEN` | none | Shared secret for the toggle API, sent as header `X-Demo-Control`. The API is disabled when unset |
 | `CAPTURE_CONTENT` | on | Initial value of the `capture_content` toggle. When on, `chat` spans record `gen_ai.input.messages` and `gen_ai.output.messages`, including any PII in prompts |
 | `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` | unset | Set to `delta` for Dynatrace histograms |
+| `DT_ENRICHMENT_DIR` | /var/lib/dynatrace/enrichment | Folder where the Dynatrace Operator writes `dt_metadata.json` (and OneAgent `dt_host_metadata.json`). `telemetry.py` merges them into the OTel resource, as described in the Dynatrace docs. Missing files are skipped, so local runs work without them |
 
 Eligibility rules are in `eligibility.py`. All values are fictional.
 | `LLM_GATEWAY_URL` | http://llm-gateway:8100 | Assistant calls this gateway |

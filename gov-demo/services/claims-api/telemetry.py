@@ -1,4 +1,5 @@
 """OpenTelemetry tracing and GenAI metrics. Exports OTLP/HTTP when OTEL_EXPORTER_OTLP_ENDPOINT is set."""
+import json
 import os
 
 from opentelemetry import metrics, propagate, trace
@@ -31,9 +32,23 @@ class DropOneAgentTraceState(TraceContextTextMapPropagator):
         return ctx
 
 
+def dynatrace_metadata():
+    """Resource attributes that the Dynatrace Operator (and OneAgent, when it provides one) writes into the pod:
+    dt_metadata.json (Kubernetes cluster, workload, node, pod) and dt_host_metadata.json (host attributes).
+    See https://docs.dynatrace.com/docs/ingest-from/extend-dynatrace/extend-data. Missing files are skipped."""
+    attrs = {}
+    for name in ("dt_metadata.json", "dt_host_metadata.json"):
+        try:
+            with open(os.path.join(os.environ.get("DT_ENRICHMENT_DIR", "/var/lib/dynatrace/enrichment"), name)) as f:
+                attrs.update(json.load(f))
+        except (OSError, ValueError):
+            pass
+    return attrs
+
+
 def setup_tracing(service):
     propagate.set_global_textmap(DropOneAgentTraceState())
-    resource = Resource.create({"service.name": service})
+    resource = Resource.create({**dynatrace_metadata(), "service.name": service})
     tracer_provider = TracerProvider(resource=resource)
     readers = []
     if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
