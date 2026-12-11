@@ -17,6 +17,8 @@ Fictional agency, fictional policy, synthetic data. Lab use only.
 
 State you should know about: toggles live in memory. Restarting a pod returns that service to its defaults. `make scenario NAME=reset` also stops the load, so afterwards run `baseline`.
 
+You can also click the scenarios at `http://localhost:8080/demo-control` (presenter passcode, `PANEL_PASSCODE` in `.env`). It does the same as `make scenario` and shows the live settings. The page does not say what to run alongside a scenario: `upload_dropoff` needs real browser sessions (`make browser-load`) and shows slowness and drop-off, not errors, and the AI scenarios need chat traffic.
+
 ## Cheat sheet
 
 | Scenario | Command | Do | Show | Wait |

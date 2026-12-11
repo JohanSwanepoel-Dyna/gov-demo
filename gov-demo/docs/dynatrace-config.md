@@ -158,6 +158,12 @@ Decision: the detection settings in the tenant are left alone, and the SLOs (sec
 - The platform topology (`smartscapeEdges "calls"`) has the right service to service links, plus a few stale wrong ones from before the trace parent fix (they age out). Davis problem correlation still ended at the placeholder, so it appears to follow the OneAgent built call graph. This is a hypothesis, Davis internals were not visible.
 - Tuning the auto-adaptive sensitivity would tune to noise: the laptop runs the demo in bursts and sleeps, so baselines are patchy.
 
+Update 2026-12-11 (read from the tenant with dtctl, read only):
+- The problems come from the classic root cause engine (`rca_engine = classic`, `dt.openpipeline.source = classic_root_cause_analysis`). It follows the classic entity graph, and the Python services have no process group or host there, which fits the split. One incident gave four problems (failure rate and response time, each once on `web` and once on `claims-api`), none with a root cause on `claims-api`. The same split appears in problems back to 2026-11-19.
+- Tried and not the cause: `host.name` and `host.id` on the `claims-api` OTel resource (spans carried them, no host entity appeared and the problems still split), and the control panel's calls from `web` (the split predates it).
+- The Dynatrace docs have no way to give application-only pods a `host.name`. The documented enrichment is `/var/lib/dynatrace/enrichment/dt_metadata.json`, which `claims-api` now merges into its OTel resource. The file holds Kubernetes attributes only.
+- The newer problem engine was enabled on the tenant by the user on 2026-12-11. Whether it gives one problem with a root cause is not yet verified. Tracked in GitHub issue 5.
+
 If this is revisited, there are two real options, neither tried:
 - Enable the OneAgent Python sensors for FastAPI and Starlette (a tenant-wide OneAgent feature). `claims-api` becomes monitored, the placeholder should go and Davis could follow `web` to `claims-api` to the stub. Cost: possible duplicate spans next to the OpenTelemetry ones and a muddier "OneAgent plus OTel" story. Test on one `monday_peak` run.
 - Fixed threshold rules scoped to the five demo services (for example eligibility response time over 1 second for 3 of 5 minutes, any failed payment). Deterministic on any machine because the injected faults are large, but it does not connect the chain, `web` would still end at the placeholder.

@@ -24,7 +24,7 @@ What it does, in order:
 1. Preflight: shows the context and node architecture, checks the Dynatrace Operator and DynaKube, and asks you to confirm the context (skip with `YES=yes`).
 2. Creates `.env` with generated random passwords if you have none, and `db/out/credentials.csv` (citizen ids and passcodes, the same every time) if you have none. Both are gitignored.
 3. Builds the seven images (`gov-demo/<service>:dev`).
-4. Creates the namespace `gov-demo` and two Secrets from those files. Secret values never go into manifests.
+4. Creates the namespace `gov-demo`, two Secrets from those files and the ConfigMap `gov-demo-scenarios` (the scenario list for the control panel). Secret values never go into manifests. After editing `scenarios/scenarios.yaml`, run `make k8s-secrets` again.
 5. `kubectl apply -k k8s/`, then waits for the seed job and every deployment.
 6. Prints how to open the portal.
 
@@ -51,6 +51,8 @@ The multi-architecture build runs the Java build under emulation on the other ar
 kubectl port-forward -n gov-demo svc/web 8080:8080       # http://localhost:8080
 kubectl port-forward -n gov-demo svc/locust 8089:8089    # http://localhost:8089
 ```
+
+The port-forwards stop when Rancher Desktop or the machine restarts, so start them again after a restart. The presenter control panel is at `http://localhost:8080/demo-control` and asks for `PANEL_PASSCODE` from `.env`.
 
 Sign in with any pair from `db/out/credentials.csv` (citizen id, passcode). Avoid ids divisible by 20, they are non-residents and always ineligible. Then `make scenario` lists the scenarios and `make scenario NAME=baseline` starts the steady load. `make status` shows the pods and the DynaKube.
 
