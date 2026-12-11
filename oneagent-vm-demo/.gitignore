@@ -1,0 +1,5 @@
+config.env
+.state/
+*.pem
+*.key
+Dynatrace-OneAgent-*.sh
