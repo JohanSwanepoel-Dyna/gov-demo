@@ -20,6 +20,10 @@ spec:
             - containerPort: 8080
           env:
             - {name: CLAIMS_API_URL, value: "http://claims-api:8000"}
+            - {name: CONTROL_TOKEN, valueFrom: {secretKeyRef: {name: gov-demo-env, key: CONTROL_TOKEN}}}
+            - {name: PANEL_PASSCODE, valueFrom: {secretKeyRef: {name: gov-demo-env, key: PANEL_PASSCODE, optional: true}}}
+          volumeMounts:
+            - {name: scenarios, mountPath: /scenarios, readOnly: true}
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
             periodSeconds: 5
@@ -30,6 +34,9 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 128Mi}
+      volumes:
+        - name: scenarios
+          configMap: {name: gov-demo-scenarios, optional: true}
 ---
 apiVersion: v1
 kind: Service

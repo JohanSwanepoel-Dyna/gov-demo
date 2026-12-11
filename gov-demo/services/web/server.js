@@ -2,6 +2,7 @@ import express from "express";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import demoControl from "./demo-control.js";
 
 const PORT = Number(process.env.PORT || 8080);
 const ACCESS_LOG = process.env.ACCESS_LOG === "on";
@@ -37,6 +38,9 @@ const API_ROUTES = [
 ];
 for (const route of API_ROUTES) app.all(route, apiProxy);
 app.use("/api/", apiProxy);  // anything not listed above still reaches claims-api
+
+// Presenter console. Registered before the static files and the API proxy, and parses JSON only on its own routes.
+app.use("/demo-control", demoControl);
 
 app.use(express.static(path.join(here, "public")));
 // Each step of the journey is a URL of its own. Serve the single page app for all of them.

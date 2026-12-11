@@ -46,6 +46,7 @@ k8s-secrets:
 	kubectl create namespace gov-demo --dry-run=client -o yaml | kubectl apply -f -
 	kubectl -n gov-demo create secret generic gov-demo-env --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f -
 	kubectl -n gov-demo create secret generic gov-demo-credentials --from-file=credentials.csv=db/out/credentials.csv --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n gov-demo create configmap gov-demo-scenarios --from-file=scenarios.yaml=scenarios/scenarios.yaml --dry-run=client -o yaml | kubectl apply -f -
 
 k8s-render:
 	@kubectl kustomize k8s/

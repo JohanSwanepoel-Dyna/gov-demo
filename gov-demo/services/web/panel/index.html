@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Presenter console</title>
+<style>
+  :root { --bg:#14171c; --card:#1d2229; --line:#2e3640; --text:#e6e9ed; --muted:#9aa5b1; --accent:#5aa9ff; --ok:#3ecf8e; --bad:#ff6b6b; --warn:#f5b84b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.sub { margin:0 0 20px; color:var(--muted); }
+  .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:13px; background:var(--card); border:1px solid var(--line); }
+  .badge.active { border-color:var(--ok); color:var(--ok); }
+  .badge.custom { border-color:var(--warn); color:var(--warn); }
+  button { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button:hover:enabled { border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px; }
+  .sc { text-align:left; display:flex; flex-direction:column; justify-content:flex-start; width:100%; padding:14px; }
+  .sc.current { border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset; }
+  .sc strong { display:block; margin-bottom:4px; }
+  .sc span { color:var(--muted); font-size:13px; }
+  .sc em { display:block; margin-top:8px; font-style:normal; font-size:12px; color:var(--muted); }
+  h2 { font-size:15px; margin:28px 0 8px; color:var(--muted); font-weight:600; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  td, th { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top; font-size:14px; }
+  tr:last-child td { border-bottom:none; }
+  th { width:150px; color:var(--muted); font-weight:500; }
+  code { font:13px ui-monospace, monospace; }
+  .msg { margin:12px 0; min-height:22px; }
+  .msg.ok { color:var(--ok); } .msg.bad { color:var(--bad); }
+  form { max-width:320px; margin:80px auto; }
+  input { width:100%; font:inherit; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); margin:12px 0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="login" hidden>
+    <form id="loginForm">
+      <h1>Presenter console</h1>
+      <p class="sub">Enter the presenter passcode.</p>
+      <input id="passcode" type="password" autocomplete="current-password" autofocus aria-label="Presenter passcode">
+      <button type="submit">Sign in</button>
+      <div id="loginMsg" class="msg bad" role="alert"></div>
+    </form>
+  </section>
+
+  <section id="panel" hidden>
+    <div class="bar">
+      <div>
+        <h1>Presenter console</h1>
+        <p class="sub" style="margin:0">Pick a scenario. It resets everything to defaults first, then applies its changes.</p>
+      </div>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+    <div>Current: <span id="current" class="badge">loading</span></div>
+    <div id="msg" class="msg" role="status"></div>
+    <div id="grid" class="grid"></div>
+    <h2>Live settings</h2>
+    <table id="state"></table>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const base = "/demo-control/api";
+let busy = false;
+
+async function api(path, body) {
+  const res = await fetch(base + path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== "/login") { show(false); throw new Error("sign in required"); }
+  if (!res.ok) throw new Error(data.detail || res.statusText);
+  return data;
+}
+
+function show(signedIn) {
+  $("login").hidden = signedIn;
+  $("panel").hidden = !signedIn;
+}
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+function render(data) {
+  show(true);
+  const cur = $("current");
+  cur.textContent = data.active || "custom (matches no scenario)";
+  cur.className = "badge " + (data.active ? "active" : "custom");
+
+  const grid = $("grid");
+  grid.replaceChildren(...data.scenarios.map((s) => {
+    const b = el("button", { type: "button", className: "sc" + (s.name === data.active ? " current" : ""), disabled: busy },
+      el("strong", { textContent: s.name }), el("span", { textContent: s.description }), el("em", { textContent: "Load: " + s.load }));
+    b.addEventListener("click", () => apply(s.name));
+    return b;
+  }));
+
+  const rows = Object.entries(data.state).map(([svc, v]) => {
+    const text = v === null ? "unreachable" : typeof v === "string" ? "profile " + v : Object.entries(v).map(([k, x]) => k + "=" + x).join("   ");
+    return el("tr", {}, el("th", { textContent: svc }), el("td", {}, el("code", { textContent: text })));
+  });
+  $("state").replaceChildren(...rows);
+}
+
+async function refresh() {
+  if (busy) return;
+  try { render(await api("/state")); } catch (e) { if (e.message !== "sign in required") setMsg(e.message, false); }
+}
+
+function setMsg(text, ok) { const m = $("msg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "bad"); }
+
+async function apply(name) {
+  busy = true; setMsg("Applying " + name + "...", true);
+  document.querySelectorAll(".sc").forEach((b) => (b.disabled = true));
+  try {
+    const out = await api("/scenario", { name });
+    const failed = Object.entries(out.results).filter(([, r]) => !r.ok).map(([s, r]) => s + ": " + r.error);
+    setMsg(out.ok ? name + " applied and verified." : "Not fully applied. " + failed.join("; "), out.ok);
+  } catch (e) { setMsg(e.message, false); }
+  busy = false;
+  render(await api("/state").catch(() => ({ scenarios: [], state: {}, active: null })));
+}
+
+$("loginForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try { await api("/login", { passcode: $("passcode").value }); $("passcode").value = ""; $("loginMsg").textContent = ""; await refresh(); }
+  catch (e) { $("loginMsg").textContent = e.message; }
+});
+$("logout").addEventListener("click", async () => { await api("/logout", {}).catch(() => {}); show(false); });
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

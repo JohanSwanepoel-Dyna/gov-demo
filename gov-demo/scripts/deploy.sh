@@ -75,7 +75,7 @@ fi
 step "Local files"
 if [ ! -f .env ]; then
   pw() { python3 -c 'import secrets; print(secrets.token_hex(16))'; }
-  sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(pw)/" -e "s/^CONTROL_TOKEN=.*/CONTROL_TOKEN=$(pw)/" .env.example > .env
+  sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(pw)/" -e "s/^CONTROL_TOKEN=.*/CONTROL_TOKEN=$(pw)/" -e "s/^PANEL_PASSCODE=.*/PANEL_PASSCODE=$(pw | cut -c1-12)/" .env.example > .env
   chmod 600 .env
   note "created .env with generated passwords (gitignored)"
 else
@@ -109,6 +109,7 @@ else
   kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl -n "$NS" create secret generic gov-demo-env --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl -n "$NS" create secret generic gov-demo-credentials --from-file=credentials.csv=db/out/credentials.csv --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$NS" create configmap gov-demo-scenarios --from-file=scenarios.yaml=scenarios/scenarios.yaml --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   note "namespace and secrets are in place (secret values are never written to the manifests)"
 fi
 

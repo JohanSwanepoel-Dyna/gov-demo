@@ -110,6 +110,11 @@ services:
     logging: *logging
     build: ./services/web
     ports: ["8080:8080"]
+    environment:
+      CONTROL_TOKEN: ${CONTROL_TOKEN}
+      PANEL_PASSCODE: ${PANEL_PASSCODE:-}
+    volumes:
+      - ./scenarios/scenarios.yaml:/scenarios/scenarios.yaml:ro
     depends_on:
       claims-api:
         condition: service_healthy
