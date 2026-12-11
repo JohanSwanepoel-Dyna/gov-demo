@@ -94,6 +94,7 @@ spec:
   failedJobsHistoryLimit: 2
   jobTemplate:
     spec:
+      activeDeadlineSeconds: 300  # a pod that never starts must fail, or Forbid blocks every later run
       template:
         metadata:
           labels: {app: retention}
