@@ -1,0 +1,4 @@
+
+# macOS and query exports
+.DS_Store
+output*.csv
