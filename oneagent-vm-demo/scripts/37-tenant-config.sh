@@ -100,7 +100,7 @@ case "$SECTION" in
     pid=$(pipeline builtin:openpipeline.logs.pipelines "$T/logs-pipeline.yaml" pipeline_gov_demo_bizevents | tail -1)
     [ -n "$pid" ] || { [ -n "$DRY" ] && pid="<id of the new pipeline>" || { echo "pipeline not found after apply" >&2; exit 1; }; }
     route builtin:openpipeline.logs.routing "gov-demo business events (oneagent-vm-demo)" \
-      "matchesValue(dt.host_group.id, \"$HG\") and (matchesPhrase(content, \"business_event\") or matchesPhrase(content, \"deployment_event\") or matchesPhrase(content, \"evaluation_event\"))" \
+      "matchesValue(dt.host_group.id, \"$HG\")" \
       "$pid" oneagent-vm-demo-logs-routing-backup.json
     echo "  check in a few minutes: fetch bizevents, from: now()-15m | filter event.provider == \"dcs.carer-portal\" | summarize n = count(), by: {event.type}" ;;
   spans)
