@@ -70,7 +70,7 @@ Start the slow-to-appear scenarios early and talk while the data arrives.
 
 ## baseline: one claim, one trace
 
-Run: `make scenario NAME=baseline`. In the portal, sign in, open the Carer Support tile and complete a claim (payment type, details with low income and 35 hours, upload `db/out/sample-document.txt`, submit). Watch the status reach "paid".
+Run: `make scenario NAME=baseline`. In the portal, sign in, open the Carer Support tile and complete a claim (payment type, details with low income and 35 hours, click Use demo document on the upload step, submit). Watch the status reach "paid".
 
 Show:
 - Distributed Traces, search for the `POST /api/claims/{claim_id}/submit` trace. One trace crosses `web` (Node, OneAgent), `claims-api` and its database calls (OpenTelemetry), the payment queue handover, `payment-worker` (OpenTelemetry) and the Java legacy stub (OneAgent). The queue row carries the W3C trace context, so the worker continues the same trace.

@@ -149,17 +149,24 @@ const views = {
   upload() {
     const err = errorBox();
     const file = h("input", { id: "file", type: "file", required: true });
-    show(crumb(), stepper(4), h("form", { class: "card narrow", onsubmit: async (e) => {
-      e.preventDefault();
+    const send = async (f) => {
       const fd = new FormData();
-      fd.append("file", file.files[0]);
+      fd.append("file", f);
       try {
         await api("POST", `/api/claims/${state.claimId}/documents`, fd);
         go("review");
       } catch (ex) { err.textContent = ex.message; }
+    };
+    // Presenter shortcut: uploads a small fictional statement without a file picker.
+    const demoDoc = () => new File(["Demonstration supporting document.\nCarer statement (fictional). Not a real record.\n"], "carer-statement.txt", { type: "text/plain" });
+    show(crumb(), stepper(4), h("form", { class: "card narrow", onsubmit: (e) => {
+      e.preventDefault();
+      return send(file.files[0]);
     } }, h("h2", {}, "Upload a supporting document"), err,
       h("p", {}, "Small files only, up to 1 MB."), field("Document", "file", file),
-      h("button", { type: "submit" }, "Upload")));
+      h("div", { class: "actions" },
+        h("button", { type: "submit" }, "Upload"),
+        h("button", { type: "button", class: "secondary", id: "use-demo-document", onclick: () => send(demoDoc()) }, "Use demo document"))));
   },
 
   async review() {
