@@ -47,25 +47,36 @@ If you enable a sensor after the install, restart the services: `31-oneagent-res
 
 ## Run order
 
-Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`, section 4. Summary:
+Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`. The work is split in two: pre-demo is done in advance, the demo starts when OneAgent is installed.
+
+### Pre-demo (app running, nothing monitored, traffic flowing)
 
 | Step | Where | Command | Est. time |
 |---|---|---|---|
 | 0 | laptop, once | Launch the instance: `docs/ec2-guide.md` | 5 min |
 | 1 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/00-host-setup.sh`, log out and in once | 3 to 5 min |
 | 2 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/10-create-vms.sh` | 10 to 15 min |
-| 3 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` (app up, nothing monitored) | 15 to 25 min |
-| check | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer; run `40-load.sh start` first for the end-to-end test) | 1 to 2 min |
-| 4 | Dynatrace UI | Check the tenant prerequisites above, then Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
-| 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
-| demo | Dynatrace UI | Before the restart: hosts, processes and logs are there, Python services are not (see `docs/ec2-guide.md` step 9) | 5 min |
-| 6 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
-| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh` (removes OneAgent, restarts services, then repeat steps 5 and 6, with the demo between) | 5 min |
-| any time | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (or `stop`, `status`): background traffic | seconds |
+| 3 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` | 15 to 25 min |
+| 4 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (background traffic; also `stop`, `status`) | seconds |
+| 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer, must all pass) | 1 to 2 min |
+| 6 | Dynatrace UI | Tenant prerequisites above | 5 min |
 
-Times are estimates, not measurements. From a bare instance to monitored services is about 1 hour; a repeat cycle (reset, steps 5 and 6) is about 15 minutes.
+### Demo (starts with the OneAgent install)
 
-Steps 5 and 6 are separate on purpose: the gap between them is the demo. After step 6, show services, traces and Smartscape (`docs/ec2-guide.md` steps 9 to 11).
+| Step | Where | Command | Est. time |
+|---|---|---|---|
+| 7 | Dynatrace UI | Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
+| 8 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
+| 9 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
+| 10 | Dynatrace UI | Show: hosts, processes and logs are there, Python services are not (`docs/ec2-guide.md` step 10) | 5 min |
+| 11 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
+| 12 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
+| 13 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on` for the full Smartscape | 8 min (observed) |
+| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`, then repeat steps 8 to 12 | 5 min |
+
+Times are estimates, not measurements. Pre-demo is about 45 minutes. A repeat of the demo (reset, then steps 8 to 12) is about 15 minutes.
+
+Steps 8 and 11 are separate on purpose: the gap between them is the demo.
 
 ## External access kill switch (from your laptop, over SSH)
 

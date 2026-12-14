@@ -32,9 +32,9 @@ aws ec2 run-instances --region us-east-1 --image-id <ubuntu-24.04-ami> --instanc
 
 The console works too.
 
-## 4. Build the demo
+## 4. Pre-demo: build the environment
 
-Estimated total from a bare instance to monitored services: about 1 hour. Timings below are estimates, not measurements, except where marked observed.
+Do this before anyone is watching. It ends with the app running, nothing monitored and traffic flowing. About 45 minutes from a bare instance. Timings are estimates, not measurements, except where marked observed.
 
 LAPTOP lines run on your Mac, HOST lines on the instance. Replace `~/.ssh/your-key.pem` with your key file and
 `<public-ip>` with the instance IP. Scripts live in `/home/ubuntu/oneagent-vm-demo/scripts/`.
@@ -79,17 +79,22 @@ Clones gov-demo, generates secrets in `.state/`, then installs and starts each s
 ```
 `40-load.sh` runs Locust in the background so the app has steady traffic. Wait a minute or two, then `25-check.sh` prints PASS or FAIL for every VM, service and health endpoint, and for Locust's request and failure counts. Everything should pass before you install OneAgent.
 
-**7. Tenant settings** (Dynatrace UI, and LAPTOP for the script)
+**7. Tenant settings** (Dynatrace UI)
 
-Set these before installing. Without them the Python services show up wrongly or not at all.
+Set these before the demo. Without them the Python services show up wrongly or not at all.
 - Settings, Python, "Monitor Python": ON. It is off by default. Also check the `vm-api` and `vm-llm` host settings do not disable Python.
 - Monitored technologies: Python FastAPI and Python Starlette ON. `claims-api`, `llm-gateway` and `payment-worker` are FastAPI apps. With these off, `web` shows calls to them as unnamed outgoing calls and traces stop at `web`.
 - The Python technologies page must show no row in an inconsistent state (a red error there blocks Python monitoring).
 - Logs: log ingest enabled, and ingest rules must not exclude `/var/log/gov-demo/` or `/var/log/postgresql/`.
-- For the full Smartscape (step 12): Extension Execution Controller on `vm-api` and `vm-llm`. Do this after step 8, once the hosts exist (LAPTOP, from the demo folder, dtctl logged in to the tenant): `scripts/36-tenant-eec.sh`. It sets the controller per host, skips hosts already set, and must be repeated after every rebuild because a rebuilt VM is a new host.
 - Known limit: the Python services use psycopg 3, so Python to PostgreSQL calls are likely not traced. PostgreSQL is still monitored as a process on `vm-db`.
 
-If you change a setting after the install, restart the services (step 10).
+If you change a setting after the install, restart the services (step 11).
+
+The Extension Execution Controller is the one prerequisite that cannot be set in advance: it is per host, so it is done in the demo, step 9.
+
+## 5. Demo
+
+Starts when you install OneAgent. Pre-demo must have passed `25-check.sh`.
 
 **8. Install OneAgent** (HOST)
 
@@ -97,9 +102,17 @@ In the tenant open Deploy OneAgent, Linux, and run the download command it shows
 ```
 /home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh
 ```
-Copies the installer to each VM and installs it with full-stack monitoring, host group `oneagent-vm-demo` and tags. Hosts appear in the tenant, but the running services are still not instrumented. Do not restart yet: step 9 is the demo of this state. VMs that already have OneAgent are skipped. Estimate: 5 to 10 minutes for five VMs.
+Copies the installer to each VM and installs it with full-stack monitoring, host group `oneagent-vm-demo` and tags. Hosts appear in the tenant, but the running services are still not instrumented. Do not restart yet: step 10 is the demo of this state. VMs that already have OneAgent are skipped. Estimate: 5 to 10 minutes for five VMs.
 
-**9. Demo: before the restart** (Dynatrace UI)
+**9. Enable the Extension Execution Controller** (LAPTOP)
+
+Once the five hosts show in the tenant, from the demo folder with dtctl logged in to the tenant:
+```
+scripts/36-tenant-eec.sh
+```
+Sets the controller per host for `vm-api` and `vm-llm`, which OTLP mode (step 13) needs. Skips hosts already set. A rebuilt VM is a new host, so run it again after every rebuild. `--dry-run` previews. Run it while you wait for the next step.
+
+**10. Demo: before the restart** (Dynatrace UI)
 
 OneAgent is installed but the services were started before it, so they are not instrumented yet. Wait about 10 minutes after the install, then show:
 - Hosts: five new hosts named `vm-web`, `vm-api`, `vm-llm`, `vm-legacy`, `vm-db`, in host group `oneagent-vm-demo`, with the tags set by the install. Open one: CPU, memory, disk and network are there already.
@@ -108,31 +121,31 @@ OneAgent is installed but the services were started before it, so they are not i
 - Smartscape: about 10 minutes after the install (observed), connections between the hosts appear, with no restart. OneAgent sees the network traffic between VMs.
 - Services: the Python services are not there as services, and a trace stops at `web`. This is the gap the restart closes.
 
-**10. Restart the services** (HOST)
+**11. Restart the services** (HOST)
 ```
 /home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh
 ```
 Restarts every service, in dependency order, so OneAgent attaches to the new processes. Takes about a minute. Services appear about 3 minutes after the restart, Smartscape updates in 5 to 8 (observed). The tenant settings in step 7 must be on first.
 
-**11. Demo: after the restart** (Dynatrace UI)
+**12. Demo: after the restart** (Dynatrace UI)
 
 Same views, no code or config change in between:
 - Services: `web`, `claims-api`, `payment-worker`, `llm-gateway` and `legacy-stub` are now real services with response time, throughput and failure rate.
 - Distributed traces: one request crosses web, claims-api, llm-gateway, legacy-stub and payment-worker. Open a trace for code-level detail.
-- Smartscape: in plain OneAgent mode it shows only `web` to `claims-api`, and `llm-gateway` and `legacy-stub` appear unconnected. Do step 12 for the full graph.
+- Smartscape: in plain OneAgent mode it shows only `web` to `claims-api`, and `llm-gateway` and `legacy-stub` appear unconnected. Do step 13 for the full graph.
 - Logs: open a trace and jump to the logs of the same request.
 
-**12. OTLP mode for the Python services, needed for the full Smartscape** (HOST)
+**13. OTLP mode for the Python services, needed for the full Smartscape** (HOST)
 ```
 /home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on
 ```
-Without this step Smartscape shows one connection. This makes the Python services send OpenTelemetry to OneAgent's local endpoint, as in the Kubernetes demo, which gave 5 service connections. `status` shows the current mode, `off` goes back. Run `scripts/36-tenant-eec.sh` on your laptop first (step 7), then wait a minute or two. If this step warns that nothing listens on port 14499 for a VM, the controller is not active there yet: rerun `36-tenant-eec.sh`, wait, and run this step again. Allow about 8 minutes (observed) for Smartscape and services to settle.
+Without this step Smartscape shows one connection. This makes the Python services send OpenTelemetry to OneAgent's local endpoint, as in the Kubernetes demo, which gave 5 service connections. `status` shows the current mode, `off` goes back. Needs step 9 done first, then a minute or two. If this step warns that nothing listens on port 14499 for a VM, the controller is not active there yet: rerun `36-tenant-eec.sh`, wait, and run this step again. Allow about 8 minutes (observed) for Smartscape and services to settle.
 
-**Repeat the demo**: `32-oneagent-uninstall.sh` removes OneAgent from every VM, restarts the services and verifies each VM is clean (add `PURGE=1` to also delete leftover directories). Estimate: 5 minutes. Then repeat steps 8 to 11.
+**Repeat the demo**: `32-oneagent-uninstall.sh` removes OneAgent from every VM, restarts the services and verifies each VM is clean (add `PURGE=1` to also delete leftover directories). Estimate: 5 minutes. Then repeat steps 8 to 12 (step 9 only matters if the hosts are new).
 
 **Start from nothing**: `99-teardown.sh` asks for confirmation, then deletes the VMs, KVM, nginx, the gov-demo clone and the demo folder, leaving the bare instance. Estimate: 3 to 5 minutes. Then repeat from step 1.
 
-## 5. Access switch (LAPTOP)
+## 6. Access switch (LAPTOP)
 
 Stops or starts external access to the demo without touching AWS. It stops or starts nginx on the instance over SSH.
 ```
