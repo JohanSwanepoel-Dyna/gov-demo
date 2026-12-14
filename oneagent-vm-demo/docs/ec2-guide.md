@@ -34,7 +34,7 @@ The console works too.
 
 ## 4. Pre-demo: build the environment
 
-Do this before anyone is watching. It ends with the app running, nothing monitored and traffic flowing. About 45 minutes from a bare instance. Timings are estimates, not measurements, except where marked observed.
+Do this before anyone is watching. It ends with the app running, nothing monitored and traffic flowing. About 50 minutes from a bare instance. Timings are estimates, not measurements, except where marked observed.
 
 LAPTOP lines run on your Mac, HOST lines on the instance. Replace `~/.ssh/your-key.pem` with your key file and
 `<public-ip>` with the instance IP. Scripts live in `/home/ubuntu/oneagent-vm-demo/scripts/`.

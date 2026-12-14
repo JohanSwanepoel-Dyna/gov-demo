@@ -53,30 +53,31 @@ Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`. The wo
 
 | Step | Where | Command | Est. time |
 |---|---|---|---|
-| 0 | laptop, once | Launch the instance: `docs/ec2-guide.md` | 5 min |
-| 1 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/00-host-setup.sh`, log out and in once | 3 to 5 min |
-| 2 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/10-create-vms.sh` | 10 to 15 min |
-| 3 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` | 15 to 25 min |
-| 4 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (background traffic; also `stop`, `status`) | seconds |
-| 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer, must all pass) | 1 to 2 min |
-| 6 | Dynatrace UI | Tenant prerequisites above | 5 min |
+| 0 | laptop, once | Security group (SSH 22 and HTTP 80 from your IP) and an EC2 key pair: `docs/ec2-guide.md` section 2 | 2 min |
+| 1 | laptop, once | Provision the EC2 instance: region us-east-1, Ubuntu Server 24.04 LTS x86_64, type `m7i-flex.xlarge` (4 vCPU, 16 GiB) with nested virtualization enabled, 100 GiB gp3 disk, login user `ubuntu`. Check with `ls /dev/kvm`. `docs/ec2-guide.md` sections 1 and 3 | 5 min |
+| 2 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/00-host-setup.sh`, log out and in once | 3 to 5 min |
+| 3 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/10-create-vms.sh` | 10 to 15 min |
+| 4 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` | 15 to 25 min |
+| 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (background traffic; also `stop`, `status`) | seconds |
+| 6 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer, must all pass) | 1 to 2 min |
+| 7 | Dynatrace UI | Tenant prerequisites above | 5 min |
 
 ### Demo (starts with the OneAgent install)
 
 | Step | Where | Command | Est. time |
 |---|---|---|---|
-| 7 | Dynatrace UI | Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
-| 8 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
-| 9 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
-| 10 | Dynatrace UI | Show: hosts, processes and logs are there, Python services are not (`docs/ec2-guide.md` step 10) | 5 min |
-| 11 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
-| 12 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
-| 13 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on` for the full Smartscape | 8 min (observed) |
-| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`, then repeat steps 8 to 12 | 5 min |
+| 8 | Dynatrace UI | Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
+| 9 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
+| 10 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
+| 11 | Dynatrace UI | Show: hosts, processes and logs are there, Python services are not (`docs/ec2-guide.md` step 10) | 5 min |
+| 12 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
+| 13 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
+| 14 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on` for the full Smartscape | 8 min (observed) |
+| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`, then repeat steps 9 to 13 | 5 min |
 
-Times are estimates, not measurements. Pre-demo is about 45 minutes. A repeat of the demo (reset, then steps 8 to 12) is about 15 minutes.
+Times are estimates, not measurements. Pre-demo is about 50 minutes. A repeat of the demo (reset, then steps 9 to 13) is about 15 minutes.
 
-Steps 8 and 11 are separate on purpose: the gap between them is the demo.
+Steps 9 and 12 are separate on purpose: the gap between them is the demo.
 
 ## External access kill switch (from your laptop, over SSH)
 
