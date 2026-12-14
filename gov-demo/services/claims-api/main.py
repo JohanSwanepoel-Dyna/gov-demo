@@ -11,10 +11,11 @@ from typing import Literal
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, UploadFile
-from opentelemetry import propagate
+from opentelemetry import propagate, trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.psycopg import PsycopgInstrumentor
 from opentelemetry.instrumentation.urllib import URLLibInstrumentor
+from opentelemetry.trace import SpanKind
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
@@ -31,6 +32,7 @@ from telemetry import setup_tracing
 setup("claims-api")
 setup_tracing("claims-api")
 log = logging.getLogger("claims-api")
+tracer = trace.get_tracer("claims-api")
 app = FastAPI(title="claims-api")
 FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz", exclude_spans=["send", "receive"])
 URLLibInstrumentor().instrument()
@@ -175,10 +177,16 @@ def submit_claim(claim_id: uuid.UUID, citizen_id: int = Depends(current_citizen)
         if docs == 0:
             raise HTTPException(400, "at least one document is required")
         reference = "DCS-" + secrets.token_hex(4).upper()
-        carrier = {}
-        propagate.inject(carrier)  # W3C context travels with the queue row to the worker
-        conn.execute("INSERT INTO payment_queue (claim_id, traceparent, tracestate) VALUES (%s,%s,%s)",
-                     (claim_id, carrier.get("traceparent"), carrier.get("tracestate")))
+        # The queue is a table, so the handover is a producer span with messaging attributes: the worker's consumer span
+        # is its child, and the queue shows as a messaging destination instead of an anonymous INSERT.
+        with tracer.start_as_current_span(
+                "payment_queue publish", kind=SpanKind.PRODUCER,
+                attributes={"messaging.system": "postgresql", "messaging.destination.name": "payment_queue",
+                            "messaging.operation.type": "publish", "claim.id": str(claim_id)}):
+            carrier = {}
+            propagate.inject(carrier)  # W3C context travels with the queue row to the worker
+            conn.execute("INSERT INTO payment_queue (claim_id, traceparent, tracestate) VALUES (%s,%s,%s)",
+                         (claim_id, carrier.get("traceparent"), carrier.get("tracestate")))
         conn.execute("UPDATE claims SET status='submitted', submitted_at=now(), reference=%s WHERE id=%s",
                      (reference, claim_id))
     log.info("claim submitted", extra={"fields": {"business_event": "claim.submitted", "claim_id": str(claim_id),
