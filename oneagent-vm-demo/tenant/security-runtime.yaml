@@ -1,0 +1,24 @@
+# Runtime Vulnerability Analytics, scoped to the demo. A tenant-wide singleton: 37-tenant-config.sh security only creates it
+# when none exists, and never changes one that does.
+# Third-party detection is OFF by default and ON only where security-tpv-rule.yaml matches. Code-level detection stays off and
+# only the Java technologies are on (the legacy stub's Log4j is the finding we want).
+# Roll back: set enableRuntimeVulnerabilityDetection to false and apply again.
+schemaId: builtin:appsec.runtime-vulnerability-detection
+scope: environment
+value:
+  enableRuntimeVulnerabilityDetection: true
+  enableCodeLevelVulnerabilityDetection: false
+  enableResourceAttributeRules: true
+  globalMonitoringModeTPV: MONITORING_OFF
+  globalMonitoringModeJava: MONITORING_ON
+  globalMonitoringModeDotNet: MONITORING_OFF
+  globalMonitoringModeGo: MONITORING_OFF
+  technologies:
+    enableJava: true
+    enableJavaRuntime: true
+    enableDotNet: false
+    enableGo: false
+    enableKubernetes: false
+    enableNodeJs: false
+    enablePhp: false
+    enablePython: false

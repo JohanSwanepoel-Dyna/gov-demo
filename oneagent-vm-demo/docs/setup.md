@@ -8,7 +8,7 @@ and traces appear with no code change.
 
 ```
 Internet --(security group: 22 and 80 from your IP)--> EC2 host (nginx :80, KVM, Locust)
-                                                          | NAT 192.168.150.0/24 (libvirt network demo-net)
+                                                          | private NAT (libvirt network demo-net)
    vm-web .11    vm-api .12              vm-llm .15     vm-legacy .13     vm-db .14
    Node 20       claims-api, payment-     llm-gateway    legacy-stub       PostgreSQL
                  worker (Python 3.12)     (Python)       (Java 21)
@@ -50,6 +50,7 @@ Run from the EC2 host unless noted. Call them by full path.
 | `32-oneagent-uninstall.sh [vm...]` | Removes OneAgent and restarts the services, to repeat the demo. |
 | `33-oneagent-diag.sh` | Read-only: agent state, tenant server, injection and Python module per process. |
 | `34-python-check.sh` | Read-only: OneAgent libraries loaded into each Python service. |
+| `37-tenant-config.sh logs\|spans\|slos\|security\|dashboard [--dry-run]` | Laptop, dtctl. The demo's OpenPipeline pipelines (business events, deployment event, masking), their routing entries (appended to the shared routing tables, backup kept), the seven SLOs, Runtime Vulnerability Analytics for vm-legacy (only if the tenant has none), and the dashboard (built at run time with lookups, run it after the workload has produced data). Matches the host group, not a Kubernetes namespace. |
 | `36-tenant-eec.sh [--dry-run]` | Laptop, dtctl. Enables the Extension Execution Controller on vm-api and vm-llm (newest host of that name), skips hosts already set. |
 | `35-otlp-mode.sh on\|off\|status` | Switches the Python services between OneAgent mode and OTLP mode. See below. |
 | `40-load.sh start\|stop\|status` | Locust background traffic. `status` shows whether requests are still increasing. |
@@ -75,7 +76,7 @@ different services arrive at different speeds.
   instrumentation off). Fix those before saving; an error there may block the whole page.
 * Logs: log ingest enabled and not excluding `/var/log/gov-demo/` or `/var/log/postgresql/`. Verified: app files,
   PostgreSQL, syslog and journald logs all arrive.
-* Extension Execution Controller on for vm-api and vm-llm, only needed for OTLP mode. Per host, so rerun `36-tenant-eec.sh` (laptop, dtctl) after every rebuild.
+* Extension Execution Controller on for vm-api and vm-llm, only needed for OTLP mode. Set for the host group and per host by `36-tenant-eec.sh` (laptop, dtctl): run it after every rebuild.
 
 ## Two ways to get Python traces
 
@@ -124,7 +125,7 @@ reaches the demo through SSH while access is off. Config in `config.env` (`SSH_H
 | Symptom | Check |
 |---|---|
 | `qemu-kvm` has no installation candidate | Package is `qemu-system-x86` on current Ubuntu (already fixed). |
-| libvirt network will not start, "already in use" | The default libvirt network owns 192.168.122.0/24. This demo uses 192.168.150.0/24. |
+| libvirt network will not start, "already in use" | The default libvirt network owns another private range. This demo uses its own network (see `scripts/vms.sh`).|
 | Python services missing in the tenant | `34-python-check.sh`: is `PYTHON MODULE: LOADED`? If not, check the start command and the Python master switch. |
 | Traces stop at web | `33-oneagent-diag.sh`, then check the Python settings and that the services were restarted after changing them. |
 | Locust looks stuck | `40-load.sh status` shows whether requests increase. Old log lines are normal. |

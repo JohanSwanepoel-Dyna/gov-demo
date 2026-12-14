@@ -26,7 +26,7 @@ The services only show up as real services with traces if the tenant has these e
    its generic library and no Python spans arrive; with `-m main` it loads the Python module.
    `20-deploy-app.sh` does this already.
 
-4. Extension Execution Controller on `vm-api` and `vm-llm`, needed for OTLP mode (full Smartscape). It is a per-host setting and a rebuilt VM is a new host, so run `scripts/36-tenant-eec.sh` on your laptop after every install (needs dtctl logged in to the tenant; `--dry-run` previews).
+4. Extension Execution Controller on `vm-api` and `vm-llm`, needed for OTLP mode (full Smartscape). Run `scripts/36-tenant-eec.sh` on your laptop after every install (it sets the controller for the host group and for the two hosts) (needs dtctl logged in to the tenant; `--dry-run` previews).
 
 5. Needed for the full Smartscape, as in the Kubernetes demo. In plain OneAgent mode Smartscape shows only `web` to `claims-api`. `35-otlp-mode.sh on` makes the Python services export OpenTelemetry to OneAgent's local
    OTLP endpoint (127.0.0.1:14499, no token) and start as `python main.py`, so OneAgent's Python module is not loaded
@@ -58,7 +58,7 @@ Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`. The wo
 | 4 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` | 15 to 25 min |
 | 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (background traffic; also `stop`, `status`) | seconds |
 | 6 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer, must all pass) | 1 to 2 min |
-| 7 | Dynatrace UI, laptop | Tenant prerequisites above, then `scripts/36-tenant-eec.sh --rule` on the laptop (keeps Locust out of the monitored services, needs dtctl) | 5 min |
+| 7 | Dynatrace UI, laptop | Tenant prerequisites above, then on the laptop (needs dtctl), one command: `scripts/37-tenant-config.sh` (keeps Locust unmonitored, business events, masking, SLOs, vulnerability analytics, dashboard; safe to run again, `--dry-run` previews). Run it with the workload going | 5 min |
 
 ### Demo (starts with the OneAgent install)
 

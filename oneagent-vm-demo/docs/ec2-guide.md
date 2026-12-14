@@ -57,7 +57,7 @@ Takes seconds. Must print `/dev/kvm`. If not, the instance was launched without 
 /home/ubuntu/oneagent-vm-demo/scripts/00-host-setup.sh
 exit
 ```
-Installs KVM, QEMU, libvirt and nginx. Creates the private VM network (192.168.150.0/24), the nginx proxy from port 80 to the web VM, and the SSH key the host uses to log in to the VMs. Log out afterwards so the new `libvirt` group applies. Estimate: 3 to 5 minutes.
+Installs KVM, QEMU, libvirt and nginx. Creates the private VM network, the nginx proxy from port 80 to the web VM, and the SSH key the host uses to log in to the VMs. Log out afterwards so the new `libvirt` group applies. Estimate: 3 to 5 minutes.
 
 **4. Create the VMs** (LAPTOP, then HOST)
 ```
@@ -86,14 +86,17 @@ Set these before the demo. Tenant settings are applied with dtctl, so that part 
 - Monitored technologies: Python FastAPI and Python Starlette ON. `claims-api`, `llm-gateway` and `payment-worker` are FastAPI apps. With these off, `web` shows calls to them as unnamed outgoing calls and traces stop at `web`.
 - The Python technologies page must show no row in an inconsistent state (a red error there blocks Python monitoring).
 - Logs: log ingest enabled, and ingest rules must not exclude `/var/log/gov-demo/` or `/var/log/postgresql/`.
-- Known limit: the Python services use psycopg 3, so Python to PostgreSQL calls are likely not traced. PostgreSQL is still monitored as a process on `vm-db`.
 
 If you change a setting after the install, restart the services (step 11).
 
-From the demo folder on the laptop, with dtctl logged in to the tenant, add the rule that keeps Locust (the load generator on the EC2 host) out of the monitored services. It must be in place before OneAgent goes on the host:
+From the demo folder on the laptop, with dtctl logged in to the tenant, one command does the demo's tenant configuration. Run it once the workload from step 6 is running (`--dry-run` shows what it would do):
 ```
-scripts/36-tenant-eec.sh --rule
+scripts/37-tenant-config.sh
 ```
+It is safe to run again and only adds what is missing. It does, in order: the rule that keeps Locust (the load generator on the EC2 host) out of the monitored services, which must be in place before OneAgent goes on the host; the log pipeline that creates the business events and the deployment event and masks TFN and Medicare numbers; the span pipeline that masks a TFN in recorded prompts; the seven SLOs; Runtime Vulnerability Analytics for `vm-legacy` (only if the tenant has none: it never changes an existing setting); and the dashboard. The routing tables are shared tenant settings: the script adds one entry, keeps a backup of the original in your temp folder and does nothing if the entry is already there. Any section can be run alone, for example `scripts/37-tenant-config.sh dashboard`.
+
+The dashboard looks up the services and the RUM application in the tenant, so nothing tenant-specific is stored in the repo. The web experience tiles are left out until browser sessions have come through nginx; run the command again after some real visits to add them. It updates the same dashboard in place.
+
 The Extension Execution Controller is the one prerequisite that cannot be set in advance: it is per host, so it is done in the demo, step 9.
 
 ## 5. Demo
@@ -115,7 +118,7 @@ Once the five hosts show in the tenant, from the demo folder with dtctl logged i
 ```
 scripts/36-tenant-eec.sh
 ```
-Sets the controller per host for `vm-api` and `vm-llm`, which OTLP mode (step 13) needs. Skips hosts already set. A rebuilt VM is a new host, so run it again after every rebuild. `--dry-run` previews. Run it while you wait for the next step.
+Sets the controller for the whole host group and for `vm-api` and `vm-llm`, which OTLP mode (step 13) needs. Skips anything already set. Run it after the hosts show in the tenant, including after a rebuild. `--dry-run` previews. Run it while you wait for the next step.
 
 **10. Demo: before the restart** (Dynatrace UI)
 

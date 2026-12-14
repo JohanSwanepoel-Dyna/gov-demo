@@ -22,6 +22,7 @@ DRY=; RULE_ONLY=; for a in "$@"; do case "$a" in --dry-run) DRY=1;; --rule) RULE
 
 HOSTS=${HOSTS:-"vm-api vm-llm"}
 SCHEMA=builtin:eec.local
+HG=${OA_HOST_GROUP:-oneagent-vm-demo}
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 command -v dtctl >/dev/null || { echo "dtctl not found in PATH" >&2; exit 1; }
@@ -70,6 +71,34 @@ fi
 [ -z "$RULE_ONLY" ] || { [ -z "$DRY" ] || echo "(dry run: nothing written)"; exit 0; }
 
 echo "== Extension Execution Controller"
+# Once for the whole host group, so a rebuilt VM (a new host) is covered without another run. Hosts also get their own
+# setting below, because that is what has been verified to open the local endpoint.
+HGID=$(dtctl query "fetch logs, from: now()-6h | filter dt.host_group.id == \"$HG\" | fields dt.entity.host_group | limit 1" -o json \
+       | python3 -c 'import json,sys; r=json.load(sys.stdin)["records"]; print(r[0].get("dt.entity.host_group") or "" if r else "")')
+if [ -n "$HGID" ]; then
+  hcur=$(dtctl get settings --schema $SCHEMA --scope "$HGID" -o json | python3 -c '
+import json,sys
+o=json.load(sys.stdin)
+print(o[0]["objectId"]+" "+str(o[0]["value"].get("enabled"))+" "+str(o[0]["value"].get("ingestActive")) if o else "")')
+  if [ "${hcur#* }" = "True True" ]; then echo "  host group $HG: already enabled, skipping"
+  else
+    echo "  host group $HG: ${hcur:+updating}${hcur:-creating}"
+    { [ -n "$hcur" ] && echo "objectid: ${hcur%% *}"
+      cat <<EOF
+schemaid: $SCHEMA
+scope: $HGID
+value:
+  enabled: true
+  ingestActive: true
+  performanceProfile: DEFAULT
+  statsdActive: false
+EOF
+    } > "$TMP/hostgroup.yaml"
+    if [ -n "$DRY" ]; then dtctl apply -f "$TMP/hostgroup.yaml" --dry-run; else dtctl apply -f "$TMP/hostgroup.yaml"; fi
+  fi
+else
+  echo "  host group $HG: no logs from it yet, skipping the group setting (per-host below)"
+fi
 for h in $HOSTS; do
   id=$(dtctl query "smartscapeNodes \"HOST\" | filter name == \"$h\" | fieldsAdd e = lifetime[end] | sort e desc | fields id_classic | limit 1" -o json \
        | python3 -c 'import json,sys; r=json.load(sys.stdin)["records"]; print(r[0]["id_classic"] if r else "")')

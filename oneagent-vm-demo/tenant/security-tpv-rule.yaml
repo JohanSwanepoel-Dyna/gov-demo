@@ -1,0 +1,16 @@
+# Third-party vulnerability rule: analyse only the legacy stub's host (the Java service with the old Log4j).
+# Created by 37-tenant-config.sh security, and only when Runtime Vulnerability Analytics is not set up in the tenant yet.
+# Roll back by deleting this object in Settings, Application Security, Third-party vulnerability detection rules.
+schemaId: builtin:appsec.third-party-vulnerability-rule-settings
+scope: environment
+value:
+  enabled: true
+  ruleName: oneagent-vm-demo legacy stub
+  vulnerabilityDetectionControl:
+    monitoringMode: MONITORING_ON
+  resourceAttributeConditions:
+    - resourceAttributeKey: host.name
+      resourceAttributeValue: vm-legacy
+      matcher: EQUALS
+  metadata:
+    comment: OneAgent VM demo, only the legacy stub host is analysed
