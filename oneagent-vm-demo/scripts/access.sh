@@ -6,13 +6,25 @@
 #   access.sh on [2h]       START serving; optional duration after which it switches itself off (30m, 2h, ...)
 #   access.sh tunnel [port] use the demo yourself while it is OFF, through SSH (default http://localhost:8080)
 #
+# Options (before the command): -i FILE, --key FILE   SSH key file (overrides SSH_KEY_FILE)
+#                               -H USER@IP, --host USER@IP   SSH target (overrides SSH_HOST)
+#   access.sh -i ~/.ssh/key.pem status
+#
 # How it works: the only thing that listens for the demo is nginx on the host. The five VMs sit on a private NAT
 # network with no inbound path from outside. Stopping nginx therefore removes all external access to the demo.
 # SSH is untouched, so you can always get back in. Your security group is not changed.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-[ -n "${SSH_HOST:-}" ] && [ -n "${SSH_KEY_FILE:-}" ] || die "set SSH_HOST (user@ip) and SSH_KEY_FILE in config.env"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -i|--key)  [ $# -ge 2 ] || die "$1 needs a file"; SSH_KEY_FILE=$2; shift 2 ;;
+    -H|--host) [ $# -ge 2 ] || die "$1 needs user@ip"; SSH_HOST=$2; shift 2 ;;
+    *) break ;;
+  esac
+done
+
+[ -n "${SSH_HOST:-}" ] && [ -n "${SSH_KEY_FILE:-}" ] || die "give -H user@ip and -i keyfile, or set SSH_HOST and SSH_KEY_FILE in config.env"
 KEY=${SSH_KEY_FILE/#\~/$HOME}
 [ -f "$KEY" ] || die "key file not found: $KEY"
 SSHO=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8)

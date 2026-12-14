@@ -89,5 +89,5 @@ Steps 10 and 13 are separate on purpose: the gap between them is the demo.
 
 Design: the only thing serving the demo is nginx on the host. The five VMs sit on a private NAT network with no inbound
 path, so stopping nginx removes all external access. SSH stays up, so you can always get back in. It needs only your key
-file, and it changes neither your security group nor any IAM role. Set `SSH_HOST` and `SSH_KEY_FILE` in `config.env`.
+file, and it changes neither your security group nor any IAM role. Give the key and host on the command line (`access.sh -i KEYFILE -H user@ip status`) or set `SSH_KEY_FILE` and `SSH_HOST` in `config.env`.
 Limit: it does not close SSH, and if your security group allows other ports to other services, those are not covered.
