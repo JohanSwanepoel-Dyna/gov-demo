@@ -6,14 +6,19 @@
 #
 #   36-tenant-eec.sh            write the settings (hosts that already have them enabled are skipped)
 #   36-tenant-eec.sh --dry-run  show what would be set, write nothing
+#   36-tenant-eec.sh --rule     only the Locust rule (pre-demo: the hosts do not exist in the tenant yet)
 #
 # A rebuilt VM leaves its old host in the tenant under the same name, so the host that reported most recently is used.
+#
+# It also adds a process monitoring rule that turns monitoring off for this demo's Locust process (the load generator on
+# the EC2 host), so it never shows up as a service. The rule is environment-wide because the schema does not take a host
+# scope, and it matches only the Locust command line of this demo ("--web-host 192.168.150.1").
 #
 # Other tenant prerequisites (Python monitoring, FastAPI and Starlette sensors) are tenant-wide and survive rebuilds,
 # so this script only checks them.
 set -euo pipefail
 
-DRY=; [ "${1:-}" = --dry-run ] && DRY=1
+DRY=; RULE_ONLY=; for a in "$@"; do case "$a" in --dry-run) DRY=1;; --rule) RULE_ONLY=1;; esac; done
 
 HOSTS=${HOSTS:-"vm-api vm-llm"}
 SCHEMA=builtin:eec.local
@@ -21,6 +26,8 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 command -v dtctl >/dev/null || { echo "dtctl not found in PATH" >&2; exit 1; }
 echo "dtctl context: $(dtctl config current-context)"
+dtctl get settings-schemas builtin:eec.local -o json >/dev/null 2>&1 \
+  || { echo "dtctl cannot reach the tenant: run dtctl auth login, then run this again" >&2; exit 1; }
 
 echo "== Tenant-wide prerequisites (read-only)"
 dtctl get settings --schema builtin:monitored-technologies.python -o json | python3 -c '
@@ -33,6 +40,34 @@ want={"SENSOR_PYTHON_FASTAPI","SENSOR_PYTHON_STARLETTE"}
 for o in json.load(sys.stdin):
     k=o["value"].get("key")
     if k in want: print("  %s enabled=%s" % (k,o["value"].get("enabled")))'
+
+echo "== Ignore Locust"
+RULE_SCHEMA=builtin:process.custom-process-monitoring-rule
+RULE_MATCH="--web-host 192.168.150.1"
+have=$(dtctl get settings --schema $RULE_SCHEMA -o json | python3 -c '
+import json,sys
+m=sys.argv[1]
+print("yes" if any(o["value"]["condition"].get("value")==m for o in json.load(sys.stdin)) else "")' "$RULE_MATCH")
+if [ -n "$have" ]; then
+  echo "  rule already present, skipping"
+else
+  echo "  creating rule: command line contains \"$RULE_MATCH\" -> monitoring off"
+  cat > "$TMP/locust.yaml" <<EOF
+schemaid: $RULE_SCHEMA
+scope: environment
+value:
+  enabled: true
+  mode: MONITORING_OFF
+  condition:
+    item: COMMAND_LINE_ARGS
+    operator: CONTAINS
+    value: "$RULE_MATCH"
+    envVar: ""
+EOF
+  if [ -n "$DRY" ]; then dtctl apply -f "$TMP/locust.yaml" --dry-run; else dtctl apply -f "$TMP/locust.yaml"; fi
+fi
+
+[ -z "$RULE_ONLY" ] || { [ -z "$DRY" ] || echo "(dry run: nothing written)"; exit 0; }
 
 echo "== Extension Execution Controller"
 for h in $HOSTS; do

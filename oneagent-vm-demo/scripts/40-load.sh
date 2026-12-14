@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Run on the EC2 host. Runs the gov-demo Locust load generator against the web VM, as a systemd service on the host.
+# Run on the EC2 host. Runs the gov-demo Locust load generator through nginx on this host (port 80, which proxies to the web VM),
+# as a systemd service on the host, so nginx carries the load. Start it BEFORE OneAgent is installed on the host:
+# a Locust started or restarted afterwards would be monitored (unless the rule from 36-tenant-eec.sh is in place).
 #   40-load.sh start | stop | status
 # The Locust UI listens on the VM network only (192.168.150.1:8089), not on the internet. View it with:
 #   ssh -i <key> -L 8089:192.168.150.1:8089 ubuntu@<public-ip>   then open http://localhost:8089
@@ -36,12 +38,12 @@ User=$USER
 WorkingDirectory=$LOCUST_DIR
 EnvironmentFile=$STATE/app.env
 Environment=CREDENTIALS_CSV=$STATE/credentials.csv
-ExecStart=$VENV/bin/locust -f locustfile.py --host http://${VM_IP[web]}:8080 --web-host ${NET_CIDR}.1 --web-port 8089 --autostart
+ExecStart=$VENV/bin/locust -f locustfile.py --host http://${NET_CIDR}.1:80 --web-host ${NET_CIDR}.1 --web-port 8089 --autostart
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 U
-    sudo systemctl daemon-reload; sudo systemctl enable --now $UNIT
+    sudo systemctl daemon-reload; sudo systemctl enable $UNIT; sudo systemctl restart $UNIT
     sleep 5; systemctl is-active $UNIT && log "load running (baseline profile, a few users)" ;;
   stop)   sudo systemctl disable --now $UNIT; log "load stopped" ;;
   status)

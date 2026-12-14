@@ -22,8 +22,8 @@ Internet --(security group: 22 and 80 from your IP)--> EC2 host (nginx :80, KVM,
 | vm-legacy | 192.168.150.13 | `legacy-stub` | 8300, 8301 |
 | vm-db | 192.168.150.14 | `postgresql` | 5432 |
 
-Host: nginx on :80 proxies to vm-web:8080. Locust (`demo-locust`) runs on the host and listens on 192.168.150.1:8089
-(VM network only). The VM table lives in `scripts/vms.sh`. App logs go to `/var/log/gov-demo/<service>.log` on each VM.
+Host: nginx on :80 proxies to vm-web:8080. Locust (`demo-locust`) runs on the host, sends its requests through nginx (192.168.150.1:80), and listens on 192.168.150.1:8089
+(VM network only). With OneAgent on the host, the rule `36-tenant-eec.sh` adds keeps Locust itself unmonitored. The VM table lives in `scripts/vms.sh`. App logs go to `/var/log/gov-demo/<service>.log` on each VM.
 
 ## Requirements
 

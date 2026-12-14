@@ -6,7 +6,7 @@ code-level data and RUM appear with no code or config change. Separate from the 
 
 ```
 Internet --(your existing SG)--> EC2 host (Ubuntu 24.04, KVM, nginx :80)
-                                              |  NAT 192.168.150.0/24
+                                              |  private NAT network
         vm-web (Node)  vm-api (Python x2)  vm-llm (Python)  vm-legacy (Java 21)  vm-db (PostgreSQL)
 ```
 
@@ -22,16 +22,13 @@ The services only show up as real services with traces if the tenant has these e
    FastAPI apps. With these off, `web` shows calls to them as unnamed outgoing calls, not as services, and traces stop at `web`.
 2. Log monitoring: log ingest enabled, and the ingest rules must not exclude `/var/log/gov-demo/` (app logs) or
    `/var/log/postgresql/`.
-3. Known limit: the Python services use psycopg 3. There is probably no OneAgent sensor for it, so Python to PostgreSQL
-   calls are likely not traced. PostgreSQL itself is still monitored as a process on `vm-db`.
-
-4. Start Python services as `python -m main`, not `python main.py`. Verified on vm-llm: with `main.py` OneAgent loaded only
-   its generic library and no Python spans arrived; with `-m main` it loaded the Python module and spans appeared.
+3. Start Python services as `python -m main`, not `python main.py`. With `main.py` OneAgent loads only
+   its generic library and no Python spans arrive; with `-m main` it loads the Python module.
    `20-deploy-app.sh` does this already.
 
-5. Extension Execution Controller on `vm-api` and `vm-llm`, needed for OTLP mode (full Smartscape). It is a per-host setting and a rebuilt VM is a new host, so run `scripts/36-tenant-eec.sh` on your laptop after every install (needs dtctl logged in to the tenant; `--dry-run` previews).
+4. Extension Execution Controller on `vm-api` and `vm-llm`, needed for OTLP mode (full Smartscape). It is a per-host setting and a rebuilt VM is a new host, so run `scripts/36-tenant-eec.sh` on your laptop after every install (needs dtctl logged in to the tenant; `--dry-run` previews).
 
-6. Needed for the full Smartscape, as in the Kubernetes demo. In plain OneAgent mode Smartscape shows only `web` to `claims-api`. `35-otlp-mode.sh on` makes the Python services export OpenTelemetry to OneAgent's local
+5. Needed for the full Smartscape, as in the Kubernetes demo. In plain OneAgent mode Smartscape shows only `web` to `claims-api`. `35-otlp-mode.sh on` makes the Python services export OpenTelemetry to OneAgent's local
    OTLP endpoint (127.0.0.1:14499, no token) and start as `python main.py`, so OneAgent's Python module is not loaded
    and spans are not duplicated. Needs the Extension Execution Controller enabled in the tenant. Traces only, no metrics.
    `35-otlp-mode.sh off` returns to OneAgent mode.
@@ -41,8 +38,9 @@ If you enable a sensor after the install, restart the services: `31-oneagent-res
 ### After `35-otlp-mode.sh on`
 
 - If the script prints `WARNING: nothing listens on 127.0.0.1:14499 on vm-<name>`, the Extension Execution Controller is not active on that VM. Run `scripts/36-tenant-eec.sh` on your laptop, wait a minute or two, then run `on` again. Until then the Smartscape does not change.
-- No warning: wait about 8 minutes (observed), then open the Service dependency graph, last 30 minutes. Expect 5 service-to-service connections.
+- No warning: wait about 8 minutes (observed), then open the Service dependency graph, last 30 minutes. Expect `claims-api` calling `llm-gateway` and `LegacyController`, and `web` calling `claims-api`; with nginx monitored, nginx (`gov-demo:80`) sits in front.
 - Still one connection (`web` to `claims-api`) after 10 minutes: run `35-otlp-mode.sh status`. It must show `main.py` and `otlp.env: present` for all three services.
+- After switching mode, `claims-api` and `llm-gateway` can appear twice: the old entries stop reporting and only drop out of the graph once they are older than its time range. Set the graph to the last 30 minutes and wait.
 - Run `25-check.sh` afterwards to confirm the services still work.
 
 ## Run order
@@ -60,24 +58,25 @@ Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`. The wo
 | 4 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` | 15 to 25 min |
 | 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (background traffic; also `stop`, `status`) | seconds |
 | 6 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer, must all pass) | 1 to 2 min |
-| 7 | Dynatrace UI | Tenant prerequisites above | 5 min |
+| 7 | Dynatrace UI, laptop | Tenant prerequisites above, then `scripts/36-tenant-eec.sh --rule` on the laptop (keeps Locust out of the monitored services, needs dtctl) | 5 min |
 
 ### Demo (starts with the OneAgent install)
 
 | Step | Where | Command | Est. time |
 |---|---|---|---|
 | 8 | Dynatrace UI | Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
-| 9 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
-| 10 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
-| 11 | Dynatrace UI | Show: hosts, processes and logs are there, Python services are not (`docs/ec2-guide.md` step 10) | 5 min |
-| 12 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
-| 13 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
-| 14 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on` for the full Smartscape | 8 min (observed) |
-| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`, then repeat steps 9 to 13 | 5 min |
+| 9 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/29-oneagent-host.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (the EC2 host itself, full-stack, restarts nginx so RUM and the front of the trace work; it shows as `ec2-host`) | 2 min |
+| 10 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
+| 11 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
+| 12 | Dynatrace UI | Show: hosts, processes and logs are there, Python services are not (`docs/ec2-guide.md` step 10) | 5 min |
+| 13 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
+| 14 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
+| 15 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on` for the full Smartscape | 8 min (observed) |
+| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`, then repeat steps 9 to 14 | 5 min |
 
-Times are estimates, not measurements. Pre-demo is about 50 minutes. A repeat of the demo (reset, then steps 9 to 13) is about 15 minutes.
+Times are estimates, not measurements. Pre-demo is about 50 minutes. A repeat of the demo (reset, then steps 9 to 14) is about 15 minutes.
 
-Steps 9 and 12 are separate on purpose: the gap between them is the demo.
+Steps 10 and 13 are separate on purpose: the gap between them is the demo.
 
 ## External access kill switch (from your laptop, over SSH)
 
@@ -92,12 +91,3 @@ Design: the only thing serving the demo is nginx on the host. The five VMs sit o
 path, so stopping nginx removes all external access. SSH stays up, so you can always get back in. It needs only your key
 file, and it changes neither your security group nor any IAM role. Set `SSH_HOST` and `SSH_KEY_FILE` in `config.env`.
 Limit: it does not close SSH, and if your security group allows other ports to other services, those are not covered.
-
-## Not verified yet
-
-* Scripts were syntax-checked and `access.sh` was exercised against a stub `ssh`, not against real AWS or a real
-  host. Expect first-run fixes in steps 1 to 3.
-* Nested virtualization: the user runs it on `m7i-flex.xlarge`, so that is the default. Fallback is a `.metal` instance.
-* Python services: the tenant must have the OneAgent Python FastAPI and Starlette sensors enabled. In the earlier gov tenant
-  they were disabled (see gov_app/PROGRESS.md), which would hide those services. Use a tenant where they are on.
-* OneAgent is not installed on the EC2 host itself, so nginx is not visible. Optional extra.

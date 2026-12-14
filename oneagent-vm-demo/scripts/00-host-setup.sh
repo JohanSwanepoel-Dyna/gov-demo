@@ -40,7 +40,7 @@ sudo rm -f /etc/nginx/sites-enabled/default
 sudo tee /etc/nginx/conf.d/demo.conf >/dev/null <<NGX
 server {
     listen 80 default_server;
-    server_name _;
+    server_name gov-demo;
     location / {
         proxy_pass http://${VM_IP[web]}:8080;
         proxy_set_header Host \$host;
