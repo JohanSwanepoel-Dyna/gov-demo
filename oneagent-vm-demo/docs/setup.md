@@ -50,6 +50,7 @@ Run from the EC2 host unless noted. Call them by full path.
 | `32-oneagent-uninstall.sh [vm...]` | Removes OneAgent and restarts the services, to repeat the demo. |
 | `33-oneagent-diag.sh` | Read-only: agent state, tenant server, injection and Python module per process. |
 | `34-python-check.sh` | Read-only: OneAgent libraries loaded into each Python service. |
+| `36-tenant-eec.sh [--dry-run]` | Laptop, dtctl. Enables the Extension Execution Controller on vm-api and vm-llm (newest host of that name), skips hosts already set. |
 | `35-otlp-mode.sh on\|off\|status` | Switches the Python services between OneAgent mode and OTLP mode. See below. |
 | `40-load.sh start\|stop\|status` | Locust background traffic. `status` shows whether requests are still increasing. |
 | `access.sh status\|off\|on [2h]\|tunnel` | Run from the laptop. Stops or starts nginx over SSH. See below. |
@@ -74,7 +75,7 @@ different services arrive at different speeds.
   instrumentation off). Fix those before saving; an error there may block the whole page.
 * Logs: log ingest enabled and not excluding `/var/log/gov-demo/` or `/var/log/postgresql/`. Verified: app files,
   PostgreSQL, syslog and journald logs all arrive.
-* Extension Execution Controller on for vm-api and vm-llm, only needed for OTLP mode.
+* Extension Execution Controller on for vm-api and vm-llm, only needed for OTLP mode. Per host, so rerun `36-tenant-eec.sh` (laptop, dtctl) after every rebuild.
 
 ## Two ways to get Python traces
 
@@ -127,7 +128,7 @@ reaches the demo through SSH while access is off. Config in `config.env` (`SSH_H
 | Python services missing in the tenant | `34-python-check.sh`: is `PYTHON MODULE: LOADED`? If not, check the start command and the Python master switch. |
 | Traces stop at web | `33-oneagent-diag.sh`, then check the Python settings and that the services were restarted after changing them. |
 | Locust looks stuck | `40-load.sh status` shows whether requests increase. Old log lines are normal. |
-| `35-otlp-mode.sh on` warns about port 14499 | Extension Execution Controller not enabled for that host. Services export to a closed port until it is, so run `off` or fix it. |
+| `35-otlp-mode.sh on` warns about port 14499 | Extension Execution Controller not active for that host. Services export to a closed port until it is: run `36-tenant-eec.sh` on the laptop, wait, run `on` again, or run `off`. |
 | App page unreachable | `25-check.sh`, then `access.sh status`. Port 80 also needs the security group rule. |
 
 ## Secrets and the repo

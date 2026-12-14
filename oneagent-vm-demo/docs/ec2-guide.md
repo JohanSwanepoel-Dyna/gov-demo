@@ -32,35 +32,112 @@ aws ec2 run-instances --region us-east-1 --image-id <ubuntu-24.04-ami> --instanc
 
 The console works too.
 
-## 4. Copy the scripts and run steps 1 to 3
+## 4. Build the demo
 
-LAPTOP lines run on your Mac, HOST lines on the instance. Replace `~/.ssh/your-key.pem` with your key file and `<public-ip>` with the instance IP.
+Estimated total from a bare instance to monitored services: about 1 hour. Timings below are estimates, not measurements, except where marked observed.
 
+LAPTOP lines run on your Mac, HOST lines on the instance. Replace `~/.ssh/your-key.pem` with your key file and
+`<public-ip>` with the instance IP. Scripts live in `/home/ubuntu/oneagent-vm-demo/scripts/`.
+
+**1. Copy the folder to the instance and log in** (LAPTOP)
 ```
-# LAPTOP
 scp -i ~/.ssh/your-key.pem -r ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo ubuntu@<public-ip>:/home/ubuntu/
 ssh -i ~/.ssh/your-key.pem ubuntu@<public-ip>
+```
+Puts the scripts on the instance. Run the `scp` again whenever a script changes. It never copies `.state/`, which exists only on the instance.
 
-# HOST
+**2. Check nested virtualization** (HOST)
+```
 ls /dev/kvm
+```
+Takes seconds. Must print `/dev/kvm`. If not, the instance was launched without nested virtualization and nothing below will work.
+
+**3. Host setup** (HOST)
+```
 /home/ubuntu/oneagent-vm-demo/scripts/00-host-setup.sh
 exit
-
-# LAPTOP
-ssh -i ~/.ssh/your-key.pem ubuntu@<public-ip>
-
-# HOST
-/home/ubuntu/oneagent-vm-demo/scripts/10-create-vms.sh
-/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh
-curl -s localhost/healthz
 ```
+Installs KVM, QEMU, libvirt and nginx. Creates the private VM network (192.168.150.0/24), the nginx proxy from port 80 to the web VM, and the SSH key the host uses to log in to the VMs. Log out afterwards so the new `libvirt` group applies. Estimate: 3 to 5 minutes.
 
-The OneAgent steps are in the README.
+**4. Create the VMs** (LAPTOP, then HOST)
+```
+ssh -i ~/.ssh/your-key.pem ubuntu@<public-ip>
+/home/ubuntu/oneagent-vm-demo/scripts/10-create-vms.sh
+```
+Downloads the Ubuntu 24.04 cloud image once, then creates five VMs (`vm-db`, `vm-legacy`, `vm-llm`, `vm-api`, `vm-web`) with fixed IPs and your host's key, and waits until each answers SSH. Existing VMs are skipped. Estimate: 10 to 15 minutes, mostly the image download and five first boots.
+
+**5. Deploy the app** (HOST)
+```
+/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh
+```
+Clones gov-demo, generates secrets in `.state/`, then installs and starts each service as a systemd unit: PostgreSQL with seeded users on `vm-db`, the Java legacy stub on `vm-legacy`, `llm-gateway` on `vm-llm`, `claims-api` and `payment-worker` on `vm-api`, and the Node web app on `vm-web`. Nothing is monitored yet: this is the "before" picture. Estimate: 15 to 25 minutes, mostly package installs and the Java build.
+
+**6. Start traffic and check** (HOST)
+```
+/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start
+/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh
+```
+`40-load.sh` runs Locust in the background so the app has steady traffic. Wait a minute or two, then `25-check.sh` prints PASS or FAIL for every VM, service and health endpoint, and for Locust's request and failure counts. Everything should pass before you install OneAgent.
+
+**7. Tenant settings** (Dynatrace UI, and LAPTOP for the script)
+
+Set these before installing. Without them the Python services show up wrongly or not at all.
+- Settings, Python, "Monitor Python": ON. It is off by default. Also check the `vm-api` and `vm-llm` host settings do not disable Python.
+- Monitored technologies: Python FastAPI and Python Starlette ON. `claims-api`, `llm-gateway` and `payment-worker` are FastAPI apps. With these off, `web` shows calls to them as unnamed outgoing calls and traces stop at `web`.
+- The Python technologies page must show no row in an inconsistent state (a red error there blocks Python monitoring).
+- Logs: log ingest enabled, and ingest rules must not exclude `/var/log/gov-demo/` or `/var/log/postgresql/`.
+- For the full Smartscape (step 12): Extension Execution Controller on `vm-api` and `vm-llm`. Do this after step 8, once the hosts exist (LAPTOP, from the demo folder, dtctl logged in to the tenant): `scripts/36-tenant-eec.sh`. It sets the controller per host, skips hosts already set, and must be repeated after every rebuild because a rebuilt VM is a new host.
+- Known limit: the Python services use psycopg 3, so Python to PostgreSQL calls are likely not traced. PostgreSQL is still monitored as a process on `vm-db`.
+
+If you change a setting after the install, restart the services (step 10).
+
+**8. Install OneAgent** (HOST)
+
+In the tenant open Deploy OneAgent, Linux, and run the download command it shows in `/home/ubuntu`. Do not paste that command anywhere else, it contains a token.
+```
+/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh
+```
+Copies the installer to each VM and installs it with full-stack monitoring, host group `oneagent-vm-demo` and tags. Hosts appear in the tenant, but the running services are still not instrumented. Do not restart yet: step 9 is the demo of this state. VMs that already have OneAgent are skipped. Estimate: 5 to 10 minutes for five VMs.
+
+**9. Demo: before the restart** (Dynatrace UI)
+
+OneAgent is installed but the services were started before it, so they are not instrumented yet. Wait about 10 minutes after the install, then show:
+- Hosts: five new hosts named `vm-web`, `vm-api`, `vm-llm`, `vm-legacy`, `vm-db`, in host group `oneagent-vm-demo`, with the tags set by the install. Open one: CPU, memory, disk and network are there already.
+- Processes: each host lists its processes, including the services and PostgreSQL.
+- Logs: the application logs and PostgreSQL logs already arrive.
+- Smartscape: about 10 minutes after the install (observed), connections between the hosts appear, with no restart. OneAgent sees the network traffic between VMs.
+- Services: the Python services are not there as services, and a trace stops at `web`. This is the gap the restart closes.
+
+**10. Restart the services** (HOST)
+```
+/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh
+```
+Restarts every service, in dependency order, so OneAgent attaches to the new processes. Takes about a minute. Services appear about 3 minutes after the restart, Smartscape updates in 5 to 8 (observed). The tenant settings in step 7 must be on first.
+
+**11. Demo: after the restart** (Dynatrace UI)
+
+Same views, no code or config change in between:
+- Services: `web`, `claims-api`, `payment-worker`, `llm-gateway` and `legacy-stub` are now real services with response time, throughput and failure rate.
+- Distributed traces: one request crosses web, claims-api, llm-gateway, legacy-stub and payment-worker. Open a trace for code-level detail.
+- Smartscape: in plain OneAgent mode it shows only `web` to `claims-api`, and `llm-gateway` and `legacy-stub` appear unconnected. Do step 12 for the full graph.
+- Logs: open a trace and jump to the logs of the same request.
+
+**12. OTLP mode for the Python services, needed for the full Smartscape** (HOST)
+```
+/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on
+```
+Without this step Smartscape shows one connection. This makes the Python services send OpenTelemetry to OneAgent's local endpoint, as in the Kubernetes demo, which gave 5 service connections. `status` shows the current mode, `off` goes back. Run `scripts/36-tenant-eec.sh` on your laptop first (step 7), then wait a minute or two. If this step warns that nothing listens on port 14499 for a VM, the controller is not active there yet: rerun `36-tenant-eec.sh`, wait, and run this step again. Allow about 8 minutes (observed) for Smartscape and services to settle.
+
+**Repeat the demo**: `32-oneagent-uninstall.sh` removes OneAgent from every VM, restarts the services and verifies each VM is clean (add `PURGE=1` to also delete leftover directories). Estimate: 5 minutes. Then repeat steps 8 to 11.
+
+**Start from nothing**: `99-teardown.sh` asks for confirmation, then deletes the VMs, KVM, nginx, the gov-demo clone and the demo folder, leaving the bare instance. Estimate: 3 to 5 minutes. Then repeat from step 1.
 
 ## 5. Access switch (LAPTOP)
 
+Stops or starts external access to the demo without touching AWS. It stops or starts nginx on the instance over SSH.
 ```
 cp ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/config.env.example ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/config.env
-# edit ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/config.env: set SSH_HOST=ubuntu@<public-ip> and SSH_KEY_FILE=~/.ssh/your-key.pem
+# edit config.env: set SSH_HOST=ubuntu@<public-ip> and SSH_KEY_FILE=~/.ssh/your-key.pem
 ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh status
 ```
+`access.sh off` closes port 80, `on 2h` opens it for two hours, and `tunnel` reaches the demo over SSH while it is off.

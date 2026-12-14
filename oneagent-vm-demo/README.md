@@ -29,31 +29,43 @@ The services only show up as real services with traces if the tenant has these e
    its generic library and no Python spans arrived; with `-m main` it loaded the Python module and spans appeared.
    `20-deploy-app.sh` does this already.
 
-5. Optional, as in the Kubernetes demo: `35-otlp-mode.sh on` makes the Python services export OpenTelemetry to OneAgent's local
+5. Extension Execution Controller on `vm-api` and `vm-llm`, needed for OTLP mode (full Smartscape). It is a per-host setting and a rebuilt VM is a new host, so run `scripts/36-tenant-eec.sh` on your laptop after every install (needs dtctl logged in to the tenant; `--dry-run` previews).
+
+6. Needed for the full Smartscape, as in the Kubernetes demo. In plain OneAgent mode Smartscape shows only `web` to `claims-api`. `35-otlp-mode.sh on` makes the Python services export OpenTelemetry to OneAgent's local
    OTLP endpoint (127.0.0.1:14499, no token) and start as `python main.py`, so OneAgent's Python module is not loaded
    and spans are not duplicated. Needs the Extension Execution Controller enabled in the tenant. Traces only, no metrics.
    `35-otlp-mode.sh off` returns to OneAgent mode.
 
 If you enable a sensor after the install, restart the services: `31-oneagent-restart.sh api`.
 
+### After `35-otlp-mode.sh on`
+
+- If the script prints `WARNING: nothing listens on 127.0.0.1:14499 on vm-<name>`, the Extension Execution Controller is not active on that VM. Run `scripts/36-tenant-eec.sh` on your laptop, wait a minute or two, then run `on` again. Until then the Smartscape does not change.
+- No warning: wait about 8 minutes (observed), then open the Service dependency graph, last 30 minutes. Expect 5 service-to-service connections.
+- Still one connection (`web` to `claims-api`) after 10 minutes: run `35-otlp-mode.sh status`. It must show `main.py` and `otlp.env: present` for all three services.
+- Run `25-check.sh` afterwards to confirm the services still work.
+
 ## Run order
 
-Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`, section 3. Summary:
+Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`, section 4. Summary:
 
-| Step | Where | Command |
-|---|---|---|
-| 0 | laptop, once | Launch the instance: `docs/ec2-guide.md` |
-| 1 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/00-host-setup.sh`, log out and in once |
-| 2 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/10-create-vms.sh` |
-| 3 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` (app up, nothing monitored) |
-| check | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer; run `40-load.sh start` first for the end-to-end test) |
-| 4 | Dynatrace UI | Deploy OneAgent > Linux, run the shown download command on the EC2 host |
-| 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) |
-| 6 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) |
-| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh` (removes OneAgent, restarts services, then repeat steps 5 and 6) |
-| any time | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (or `stop`, `status`): background traffic |
+| Step | Where | Command | Est. time |
+|---|---|---|---|
+| 0 | laptop, once | Launch the instance: `docs/ec2-guide.md` | 5 min |
+| 1 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/00-host-setup.sh`, log out and in once | 3 to 5 min |
+| 2 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/10-create-vms.sh` | 10 to 15 min |
+| 3 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/20-deploy-app.sh` (app up, nothing monitored) | 15 to 25 min |
+| check | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/25-check.sh` (PASS or FAIL per layer; run `40-load.sh start` first for the end-to-end test) | 1 to 2 min |
+| 4 | Dynatrace UI | Check the tenant prerequisites above, then Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
+| 5 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
+| demo | Dynatrace UI | Before the restart: hosts, processes and logs are there, Python services are not (see `docs/ec2-guide.md` step 9) | 5 min |
+| 6 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
+| reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh` (removes OneAgent, restarts services, then repeat steps 5 and 6, with the demo between) | 5 min |
+| any time | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/40-load.sh start` (or `stop`, `status`): background traffic | seconds |
 
-Steps 5 and 6 are separate on purpose: the gap between them is the demo moment.
+Times are estimates, not measurements. From a bare instance to monitored services is about 1 hour; a repeat cycle (reset, steps 5 and 6) is about 15 minutes.
+
+Steps 5 and 6 are separate on purpose: the gap between them is the demo. After step 6, show services, traces and Smartscape (`docs/ec2-guide.md` steps 9 to 11).
 
 ## External access kill switch (from your laptop, over SSH)
 

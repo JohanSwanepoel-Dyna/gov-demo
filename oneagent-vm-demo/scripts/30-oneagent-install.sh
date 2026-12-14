@@ -16,7 +16,7 @@ HG=${OA_HOST_GROUP:-oneagent-vm-demo}
 TAG=${OA_TAG:-demo=oneagent-vm}
 
 for n in $VMS; do
-  if [ -z "${FORCE:-}" ] && vm_ssh "$n" 'sudo test -d /opt/dynatrace/oneagent'; then log "vm-$n: OneAgent already installed, skipping (FORCE=1 to reinstall)"; continue; fi
+  if [ -z "${FORCE:-}" ] && vm_ssh "$n" 'sudo test -x /opt/dynatrace/oneagent/agent/uninstall.sh'; then log "vm-$n: OneAgent already installed, skipping (FORCE=1 to reinstall)"; continue; fi
   log "vm-$n: installing OneAgent"
   vm_scp "$n" "$INST" /home/demo/oneagent-installer.sh
   # Same tags on every host plus a role tag. Full-stack mode, so deep monitoring applies to new processes.

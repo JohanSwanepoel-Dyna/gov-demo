@@ -28,7 +28,7 @@ case "$mode" in
     # OneAgent's local OTLP trace endpoint: 127.0.0.1:14499, HTTP/protobuf, no token. Needs the Extension Execution
     # Controller enabled in the tenant. Traces only: the app's GenAI metrics are not accepted there.
     for vm in api llm; do
-      vm_ssh "$vm" 'ss -ltn | grep -q 127.0.0.1:14499 || echo "WARNING: nothing listens on 127.0.0.1:14499 on this VM (enable the Extension Execution Controller in the tenant, see README)" >&2
+      vm_ssh "$vm" 'ss -ltn | grep -q 127.0.0.1:14499 || echo "WARNING: nothing listens on 127.0.0.1:14499 on vm-'$vm' (enable the Extension Execution Controller in the tenant, see README)" >&2
         printf "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14499/otlp\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\n" | sudo tee /etc/gov-demo/otlp.env >/dev/null
         sudo chown root:app /etc/gov-demo/otlp.env && sudo chmod 640 /etc/gov-demo/otlp.env'
     done ;;
