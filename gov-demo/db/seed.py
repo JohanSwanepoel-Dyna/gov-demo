@@ -1,4 +1,4 @@
-"""Seed 500 synthetic citizens and write a credentials CSV. Idempotent.
+"""Seed 100 synthetic citizens and write a credentials CSV. Idempotent.
 
   python seed.py                      seed the database (DATABASE_URL) and write the CSV
   python seed.py --csv-only [--out F] write only the credentials CSV, no database needed (same numbers every time)
@@ -11,7 +11,7 @@ import sys
 import time
 from datetime import date, timedelta
 
-COUNT = int(os.environ.get("SEED_COUNT", "500"))
+COUNT = int(os.environ.get("SEED_COUNT", "100"))
 OUT = os.environ.get("CREDENTIALS_CSV", "/out/credentials.csv")
 DSN = os.environ.get("DATABASE_URL")
 

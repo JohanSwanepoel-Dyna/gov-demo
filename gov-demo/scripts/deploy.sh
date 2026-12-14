@@ -130,7 +130,7 @@ if [ "$DRY" = yes ]; then
 fi
 
 step "Waiting for the stack"
-kubectl wait --for=condition=complete job/seed -n "$NS" --timeout=300s >/dev/null && note "database seeded (500 citizens)"
+kubectl wait --for=condition=complete job/seed -n "$NS" --timeout=300s >/dev/null && note "database seeded (100 citizens)"
 for d in $DEPLOYMENTS; do
   kubectl rollout status "deploy/$d" -n "$NS" --timeout=300s >/dev/null && note "$d is ready"
 done
