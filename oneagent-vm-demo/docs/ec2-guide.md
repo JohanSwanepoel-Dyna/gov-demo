@@ -145,9 +145,9 @@ Same views, no code or config change in between:
 
 **13. OTLP mode for the Python services, needed for the full Smartscape** (HOST)
 ```
-/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on
+/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh status
 ```
-Without this step Smartscape shows one connection. This makes the Python services send OpenTelemetry to OneAgent's local endpoint, as in the Kubernetes demo, which gives the full graph: nginx, web, claims-api, llm-gateway, LegacyController and the database. `status` shows the current mode, `off` goes back. Needs step 9 done first, then a minute or two. If this step warns that nothing listens on port 14499 for a VM, the controller is not active there yet: rerun `36-tenant-eec.sh`, wait, and run this step again. Allow about 8 minutes (observed) for Smartscape and services to settle.
+OTLP mode is the default: step 5 deploys the Python services in it, and a redeploy keeps the mode you chose, so this step only confirms it (`main.py` and `otlp.env: present` for all three services). Use `on` after an `off`. Without OTLP mode Smartscape shows one connection. In this mode the Python services send OpenTelemetry to OneAgent's local endpoint, as in the Kubernetes demo, which gives the full graph: nginx, web, claims-api, llm-gateway, LegacyController and the database. `status` shows the current mode, `off` goes back. Needs step 9 done first, then a minute or two. If this step warns that nothing listens on port 14499 for a VM, the controller is not active there yet: rerun `36-tenant-eec.sh`, wait, and run this step again. Allow about 8 minutes (observed) for Smartscape and services to settle.
 
 **Repeat the demo**: `32-oneagent-uninstall.sh` removes OneAgent from every VM, restarts the services and verifies each VM is clean (add `PURGE=1` to also delete leftover directories). Estimate: 5 minutes. Then repeat steps 8 to 12 (step 9 only matters if the hosts are new).
 

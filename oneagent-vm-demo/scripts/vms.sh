@@ -12,3 +12,14 @@ SSH_KEY="$STATE/id_ed25519"
 SSH_OPTS=(-i "$SSH_KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5)
 vm_ssh()  { local n=$1; shift; ssh "${SSH_OPTS[@]}" "demo@${VM_IP[$n]}" "$@"; }
 vm_scp()  { local n=$1 src=$2 dst=$3; scp "${SSH_OPTS[@]}" -q "$src" "demo@${VM_IP[$n]}:$dst"; }
+
+# OTLP mode of the Python services. The mode is kept in $STATE/otlp-mode (on by default) so a redeploy keeps it.
+OTLP_MODE_FILE="$STATE/otlp-mode"
+otlp_mode() { echo "${OTLP_MODE:-$(cat "$OTLP_MODE_FILE" 2>/dev/null || echo on)}"; }
+# OneAgent's local OTLP trace endpoint: 127.0.0.1:14499, HTTP/protobuf, no token. Needs the Extension Execution
+# Controller enabled in the tenant. Traces only: the app's GenAI metrics are not accepted there.
+otlp_env_write() { # vm
+  vm_ssh "$1" 'sudo mkdir -p /etc/gov-demo; printf "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14499/otlp\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\n" | sudo tee /etc/gov-demo/otlp.env >/dev/null
+    sudo chown root:app /etc/gov-demo/otlp.env && sudo chmod 640 /etc/gov-demo/otlp.env'
+}
+otlp_env_remove() { vm_ssh "$1" 'sudo rm -f /etc/gov-demo/otlp.env'; }

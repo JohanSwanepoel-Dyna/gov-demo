@@ -8,6 +8,8 @@
 #   35-otlp-mode.sh off    Back to OneAgent mode: no OTLP export, started as "python -m main" so OneAgent loads its
 #                          Python module and picks up the spans itself.
 #   35-otlp-mode.sh status
+#
+# OTLP mode is the default: 20-deploy-app.sh deploys in it. The mode you switch to here is remembered and kept on a redeploy.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"; . "$(dirname "$0")/vms.sh"
 
@@ -25,15 +27,12 @@ apply() { # vm unit mode
 
 case "$mode" in
   on)
-    # OneAgent's local OTLP trace endpoint: 127.0.0.1:14499, HTTP/protobuf, no token. Needs the Extension Execution
-    # Controller enabled in the tenant. Traces only: the app's GenAI metrics are not accepted there.
     for vm in api llm; do
-      vm_ssh "$vm" 'ss -ltn | grep -q 127.0.0.1:14499 || echo "WARNING: nothing listens on 127.0.0.1:14499 on vm-'$vm' (enable the Extension Execution Controller in the tenant, see README)" >&2
-        printf "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14499/otlp\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\n" | sudo tee /etc/gov-demo/otlp.env >/dev/null
-        sudo chown root:app /etc/gov-demo/otlp.env && sudo chmod 640 /etc/gov-demo/otlp.env'
+      vm_ssh "$vm" 'ss -ltn | grep -q 127.0.0.1:14499 || echo "WARNING: nothing listens on 127.0.0.1:14499 on vm-'$vm' (enable the Extension Execution Controller in the tenant, see README)" >&2'
+      otlp_env_write "$vm"
     done ;;
   off)
-    for vm in api llm; do vm_ssh "$vm" 'sudo rm -f /etc/gov-demo/otlp.env'; done ;;
+    for vm in api llm; do otlp_env_remove "$vm"; done ;;
   status)
     for s in $SVC; do vm=${s%%:*}; u=${s##*:}
       echo "$u on vm-$vm: $(vm_ssh "$vm" "systemctl cat $u | grep -E '^ExecStart=' | sed 's#.*/python ##'")  otlp.env: $(vm_ssh "$vm" 'sudo test -f /etc/gov-demo/otlp.env && echo present || echo absent')"
@@ -41,4 +40,5 @@ case "$mode" in
   *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 for s in $SVC; do apply "${s%%:*}" "${s##*:}" "$mode"; done
+echo "$mode" >"$OTLP_MODE_FILE"   # 20-deploy-app.sh keeps this mode on a redeploy
 log "mode $mode applied. Wait about 8 to 10 minutes (observed: 8), then look at the services and their connections."

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Run on the EC2 host. Deploys the gov-demo services natively (no containers) onto the nested VMs, with NO OneAgent
-# and NO OpenTelemetry export. That is the "before" picture. Safe to re-run.
+# Run on the EC2 host. Deploys the gov-demo services natively (no containers) onto the nested VMs, with NO OneAgent.
+# That is the "before" picture. The Python services are deployed in OTLP mode (see 35-otlp-mode.sh): they are set up to
+# send traces to OneAgent's local endpoint, which only exists once OneAgent is installed, so nothing is sent before that.
+# The mode is on by default and a switch made with 35-otlp-mode.sh is kept. OTLP_MODE=on|off overrides it. Safe to re-run.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"; . "$(dirname "$0")/vms.sh"
 
@@ -33,6 +35,15 @@ fi
 # The gateway moved from vm-api to vm-llm: fix older env files too.
 sed -i "s#^LLM_GATEWAY_URL=.*#LLM_GATEWAY_URL=http://vm-llm:8100#" "$ENVF"
 set -a; . "$ENVF"; set +a
+
+MODE=$(otlp_mode)
+case "$MODE" in
+  on)  PYRUN="main.py"; OTLPUNIT="EnvironmentFile=-/etc/gov-demo/otlp.env" ;;
+  off) PYRUN="-m main"; OTLPUNIT="" ;;   # "-m main": OneAgent only loads its Python module for the -m form
+  *)   die "OTLP_MODE must be on or off, got '$MODE'" ;;
+esac
+log "Python services in OTLP mode: $MODE"
+otlp_env() { if [ "$MODE" = on ]; then otlp_env_write "$1"; else otlp_env_remove "$1"; fi; }
 
 push_tree() { # vm  local_dir  remote_name
   rsync -az --delete --exclude node_modules --exclude __pycache__ --exclude target -e "ssh ${SSH_OPTS[*]}" \
@@ -96,18 +107,19 @@ base_vm llm
 vm_ssh llm "sudo apt-get update -qq && $APT python3-venv curl >/dev/null"
 push_tree llm "$SRC/services/llm-gateway" llm-gateway
 vm_ssh llm "sudo -u app python3 -m venv /opt/gov-demo/llm-gateway/.venv && sudo -u app /opt/gov-demo/llm-gateway/.venv/bin/pip install -q -r /opt/gov-demo/llm-gateway/requirements.txt"
-# "python -m main", not "python main.py": OneAgent only loads its Python module for the -m form (verified on vm-llm).
-unit llm llm-gateway /opt/gov-demo/llm-gateway "/opt/gov-demo/llm-gateway/.venv/bin/python -m main"
+otlp_env llm
+unit llm llm-gateway /opt/gov-demo/llm-gateway "/opt/gov-demo/llm-gateway/.venv/bin/python $PYRUN" "$OTLPUNIT"
 vm_ssh llm 'sudo systemctl daemon-reload && sudo systemctl enable llm-gateway && sudo systemctl restart llm-gateway'
 wait_http llm http://localhost:8100/healthz
 
 log "vm-api: Python 3.12, claims-api, payment-worker (cleanup: llm-gateway moved to vm-llm)"
 base_vm api
 vm_ssh api "sudo apt-get update -qq && $APT python3-venv curl >/dev/null"
+otlp_env api
 for s in claims-api payment-worker; do
   push_tree api "$SRC/services/$s" "$s"
   vm_ssh api "sudo -u app python3 -m venv /opt/gov-demo/$s/.venv && sudo -u app /opt/gov-demo/$s/.venv/bin/pip install -q -r /opt/gov-demo/$s/requirements.txt"
-  unit api "$s" "/opt/gov-demo/$s" "/opt/gov-demo/$s/.venv/bin/python -m main"
+  unit api "$s" "/opt/gov-demo/$s" "/opt/gov-demo/$s/.venv/bin/python $PYRUN" "$OTLPUNIT"
 done
 push_tree api "$SRC/db" seed
 vm_ssh api 'sudo -u app python3 -m venv /opt/gov-demo/seed/.venv && sudo -u app /opt/gov-demo/seed/.venv/bin/pip install -q "psycopg[binary]==3.2.3"'
@@ -130,4 +142,4 @@ unit web web /opt/gov-demo/web "/usr/bin/node server.js"
 vm_ssh web 'sudo systemctl daemon-reload && sudo systemctl enable web && sudo systemctl restart web'
 wait_http web http://localhost:8080/healthz
 
-log "deployed WITHOUT OneAgent. Check: curl -s http://localhost/healthz on this host. Presenter passcode and logins are in $STATE (not printed)."
+log "deployed WITHOUT OneAgent (Python services in OTLP mode $MODE). Check: curl -s http://localhost/healthz on this host. Presenter passcode and logins are in $STATE (not printed)."

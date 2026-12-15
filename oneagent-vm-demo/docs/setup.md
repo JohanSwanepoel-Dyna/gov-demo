@@ -80,7 +80,7 @@ different services arrive at different speeds.
 
 ## Two ways to get Python traces
 
-| | OneAgent mode (default) | OTLP mode |
+| | OneAgent mode | OTLP mode (default) |
 |---|---|---|
 | Start command | `python -m main` | `python main.py` |
 | OneAgent Python module | Loaded: it picks up the app's OpenTelemetry spans | Not loaded |

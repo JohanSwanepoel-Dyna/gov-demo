@@ -28,14 +28,14 @@ The services only show up as real services with traces if the tenant has these e
 
 4. Extension Execution Controller on `vm-api` and `vm-llm`, needed for OTLP mode (full Smartscape). Run `scripts/36-tenant-eec.sh` on your laptop after every install (it sets the controller for the host group and for the two hosts) (needs dtctl logged in to the tenant; `--dry-run` previews).
 
-5. Needed for the full Smartscape, as in the Kubernetes demo. In plain OneAgent mode Smartscape shows only `web` to `claims-api`. `35-otlp-mode.sh on` makes the Python services export OpenTelemetry to OneAgent's local
-   OTLP endpoint (127.0.0.1:14499, no token) and start as `python main.py`, so OneAgent's Python module is not loaded
-   and spans are not duplicated. Needs the Extension Execution Controller enabled in the tenant. Traces only, no metrics.
-   `35-otlp-mode.sh off` returns to OneAgent mode.
+5. The Python services run in OTLP mode by default, as in the Kubernetes demo, so the tenant has one kind of Python service and the full Smartscape. `20-deploy-app.sh` deploys them exporting OpenTelemetry to OneAgent's local
+   OTLP endpoint (127.0.0.1:14499, no token), started as `python main.py` so OneAgent's Python module is not loaded
+   and spans are not duplicated. The endpoint only exists once OneAgent is installed and the Extension Execution Controller is enabled in the tenant (item 4). Traces only, no metrics.
+   In plain OneAgent mode Smartscape shows only `web` to `claims-api`. `35-otlp-mode.sh off` switches to OneAgent mode and `on` back; the mode you choose is remembered and a redeploy keeps it. `35-otlp-mode.sh status` shows it.
 
 If you enable a sensor after the install, restart the services: `31-oneagent-restart.sh api`.
 
-### After `35-otlp-mode.sh on`
+### After switching to OTLP mode (`35-otlp-mode.sh on`, or a fresh deploy once OneAgent is running)
 
 - If the script prints `WARNING: nothing listens on 127.0.0.1:14499 on vm-<name>`, the Extension Execution Controller is not active on that VM. Run `scripts/36-tenant-eec.sh` on your laptop, wait a minute or two, then run `on` again. Until then the Smartscape does not change.
 - No warning: wait about 8 minutes (observed), then open the Service dependency graph, last 30 minutes. Expect `claims-api` calling `llm-gateway` and `LegacyController`, and `web` calling `claims-api`; with nginx monitored, nginx (`gov-demo:80`) sits in front.
@@ -71,7 +71,7 @@ Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`. The wo
 | 12 | Dynatrace UI | Show: hosts, processes and logs are there, Python services are not (`docs/ec2-guide.md` step 10) | 5 min |
 | 13 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
 | 14 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
-| 15 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh on` for the full Smartscape | 8 min (observed) |
+| 15 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh status` to confirm OTLP mode (the default; `on` after an `off`) | 8 min (observed) |
 | reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`, then repeat steps 9 to 14 | 5 min |
 
 Times are estimates, not measurements. Pre-demo is about 50 minutes. A repeat of the demo (reset, then steps 9 to 14) is about 15 minutes.
