@@ -7,7 +7,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"; . "$(dirname "$0")/vms.sh"
 
 TARGETS=${*:-$VMS}
-# With no VM names given, the EC2 host's own OneAgent (29-oneagent-host.sh) is removed too.
+# With no VM names given, the EC2 host's own OneAgent (30-oneagent-install.sh) is removed too.
 if [ $# -eq 0 ] && sudo test -x /opt/dynatrace/oneagent/agent/uninstall.sh; then
   log "ec2-host: uninstalling OneAgent"
   sudo /opt/dynatrace/oneagent/agent/uninstall.sh >/tmp/oneagent-uninstall.log 2>&1 || { tail -20 /tmp/oneagent-uninstall.log; exit 1; }

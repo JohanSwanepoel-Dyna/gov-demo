@@ -45,8 +45,8 @@ Run from the EC2 host unless noted. Call them by full path.
 | `10-create-vms.sh` | Creates the five VMs from the Ubuntu 24.04 cloud image. Skips VMs that exist. |
 | `20-deploy-app.sh` | Clones gov-demo, generates secrets (kept in `.state/`), deploys all services as systemd units. No OneAgent. |
 | `25-check.sh` | PASS or FAIL per layer, plus Locust request and failure counts. |
-| `30-oneagent-install.sh <installer>` | Copies the installer from the tenant UI to each VM and installs it. Skips VMs that already have it. |
-| `31-oneagent-restart.sh [vm...]` | Restarts the app services so OneAgent attaches. |
+| `30-oneagent-install.sh <installer>` | One command, in parallel: installs OneAgent from the tenant UI installer on the EC2 host (restarts nginx) and on each VM. Skips hosts that already have it. |
+| `31-oneagent-restart.sh [vm...]` | Restarts the app services so OneAgent attaches: PostgreSQL first, the other VMs in parallel. Waits for the agents. |
 | `32-oneagent-uninstall.sh [vm...]` | Removes OneAgent and restarts the services, to repeat the demo. |
 | `33-oneagent-diag.sh` | Read-only: agent state, tenant server, injection and Python module per process. |
 | `34-python-check.sh` | Read-only: OneAgent libraries loaded into each Python service. |
@@ -61,7 +61,7 @@ Run from the EC2 host unless noted. Call them by full path.
 1. Launch the instance (`ec2-guide.md`), copy this folder to it, run `00`, log out and in, run `10`, then `20`.
 2. `40-load.sh start`, wait a minute, run `25-check.sh`. Everything should pass before OneAgent goes on.
 3. Tenant: Deploy OneAgent, Linux. Run the shown download command on the host.
-4. `30-oneagent-install.sh <downloaded installer>`. Hosts appear, services are still not instrumented.
+4. `30-oneagent-install.sh <downloaded installer>`. Installs on the EC2 host and all VMs at once. Hosts appear, services are still not instrumented.
 5. `31-oneagent-restart.sh`. Services are now instrumented.
 6. To repeat: `32-oneagent-uninstall.sh`, then steps 4 and 5.
 

@@ -3,7 +3,7 @@
 # nginx demo config, the .state folder (VM login key, generated secrets, seeded logins), and uninstalls KVM, QEMU and
 # libvirt together with the cached Ubuntu image, then removes nginx, the cloned gov-demo repo and this demo folder itself,
 # leaving the bare instance. Start again by copying the folder over from your laptop and running 00-host-setup.sh.
-# OneAgent on this host (29-oneagent-host.sh) is uninstalled too. A downloaded OneAgent installer in your home folder is left alone. Dynatrace hosts already created in the tenant stay
+# OneAgent on this host (30-oneagent-install.sh) is uninstalled too. A downloaded OneAgent installer in your home folder is left alone. Dynatrace hosts already created in the tenant stay
 # listed there as stale entries until they age out.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"; . "$(dirname "$0")/vms.sh"

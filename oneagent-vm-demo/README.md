@@ -12,6 +12,17 @@ Internet --(your existing SG)--> EC2 host (Ubuntu 24.04, KVM, nginx :80)
 
 Full reference (architecture, every script, modes, troubleshooting): `docs/setup.md`.
 
+## Prepare for a demo
+
+1. **Days before: build it all and check it works.** Do the whole build and the full run once (`docs/ec2-guide.md`, TL;DR at the top): VMs, app, traffic, tenant configuration, OneAgent install, the controller step, restart, then check the services, traces, Smartscape, logs and dashboard in the tenant.
+2. **At least 2 hours before the demo: uninstall OneAgent.** On the host: `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`. The app and the traffic keep running, unmonitored, and all tenant settings stay in place.
+3. **During the demo you only install OneAgent and restart.** Download a fresh installer from Deploy OneAgent in the tenant, then on the host:
+```
+/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh ~/Dynatrace-OneAgent-Linux-<version>.sh
+/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh
+```
+If the OTLP check (`35-otlp-mode.sh status`) warns that nothing listens on port 14499, run `scripts/36-tenant-eec.sh` on the laptop and check again.
+
 ## Tenant prerequisites (check BEFORE installing OneAgent)
 
 The services only show up as real services with traces if the tenant has these enabled:
@@ -65,13 +76,12 @@ Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`. The wo
 | Step | Where | Command | Est. time |
 |---|---|---|---|
 | 8 | Dynatrace UI | Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
-| 9 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/29-oneagent-host.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (the EC2 host itself, full-stack, restarts nginx so RUM and the front of the trace work; it shows as `ec2-host`) | 2 min |
-| 10 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (hosts appear, services still blind) | 5 to 10 min |
-| 11 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
-| 12 | Dynatrace UI | Show: hosts, processes and logs are there, Python services are not (`docs/ec2-guide.md` step 10) | 5 min |
-| 13 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
-| 14 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
-| 15 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh status` to confirm OTLP mode (the default; `on` after an `off`) | 8 min (observed) |
+| 9 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (one command, all in parallel: the EC2 host itself, full-stack, restarts nginx so RUM and the front of the trace work, shows as `ec2-host`; and the five VMs. Hosts appear, services still blind) | 5 to 10 min |
+| 10 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
+| 11 | Dynatrace UI | Show: hosts, processes and logs are there, `web` and `LegacyController` are not, Python services already are in OTLP mode (`docs/ec2-guide.md` step 10) | 5 min |
+| 12 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
+| 13 | Dynatrace UI | Show: services, traces, Smartscape (`docs/ec2-guide.md` step 12) | 5 min |
+| 14 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/35-otlp-mode.sh status` to confirm OTLP mode (the default; `on` after an `off`) | 8 min (observed) |
 | reset | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/32-oneagent-uninstall.sh`, then repeat steps 9 to 14 | 5 min |
 
 Times are estimates, not measurements. Pre-demo is about 50 minutes. A repeat of the demo (reset, then steps 9 to 14) is about 15 minutes.

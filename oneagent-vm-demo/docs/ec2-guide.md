@@ -21,18 +21,21 @@ $S/40-load.sh start && $S/25-check.sh
 # LAPTOP: tenant configuration
 scripts/37-tenant-config.sh
 
-# HOST: demo (installer from Deploy OneAgent in the tenant)
-$S/29-oneagent-host.sh ~/Dynatrace-OneAgent-Linux-<version>.sh
+# HOST: demo (download a fresh installer from Deploy OneAgent in the tenant first, an old one upgrades itself after the install)
 $S/30-oneagent-install.sh ~/Dynatrace-OneAgent-Linux-<version>.sh
 
 # LAPTOP: once the five hosts show in the tenant
 scripts/36-tenant-eec.sh
 
-# HOST: about 10 minutes after the install, then wait 3 minutes
+# HOST: about 10 minutes after the install (it waits for the agents itself), then give it 3 minutes
 $S/31-oneagent-restart.sh
 $S/35-otlp-mode.sh status
 
-# Repeat: $S/32-oneagent-uninstall.sh, then 29 to 31 again. Start over: $S/99-teardown.sh
+# Repeat: $S/32-oneagent-uninstall.sh, then 30 and 31 again. Start over: $S/99-teardown.sh
+
+# LAPTOP: access switch and SSH tunnel (from the demo folder)
+scripts/access.sh -i <key> -H ubuntu@<public-ip> status    # off, on [2h]
+scripts/access.sh -i <key> -H ubuntu@<public-ip> tunnel    # http://localhost:8080 while access is off
 ```
 
 Timings from the clean run (observed): install on the five VMs 5 to 10 minutes; the Python services were in the tenant within minutes of the install, before any restart; `web` and `LegacyController` appeared 2 to 3 minutes after the restart. Wait for the install to finish before the restart: the script refuses to run if OneAgent is not yet active on a VM, and then restarts nothing. Run it again.
@@ -138,14 +141,13 @@ The Extension Execution Controller is the one prerequisite that cannot be set in
 
 Starts when you install OneAgent. Pre-demo must have passed `25-check.sh`.
 
-**8. Install OneAgent on the host, then the VMs** (HOST)
+**8. Install OneAgent on the host and the VMs** (HOST)
 
-In the tenant open Deploy OneAgent, Linux, and run the download command it shows in `/home/ubuntu`. Do not paste that command anywhere else, it contains a token.
+In the tenant open Deploy OneAgent, Linux, and run the download command it shows in `/home/ubuntu`. Do not paste that command anywhere else, it contains a token. Download a fresh installer every time you run this step: the command always gives the latest version, while an older file makes OneAgent upgrade itself after the install, which adds minutes. The install script prints a warning if the installer is more than 2 days old (by the date in its file name).
 ```
-/home/ubuntu/oneagent-vm-demo/scripts/29-oneagent-host.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh
 /home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh
 ```
-`29` installs OneAgent on the EC2 host itself with full-stack monitoring and restarts nginx, so nginx is monitored: it is the entry point, and RUM needs it. The host appears as `ec2-host`. Locust keeps running un-instrumented unless you restart it. `30` copies the installer to each VM and installs it with full-stack monitoring, host group `oneagent-vm-demo` and tags. Hosts appear in the tenant, but the running services are still not instrumented. Do not restart yet: step 10 is the demo of this state. VMs that already have OneAgent are skipped. Estimate: 5 to 10 minutes for five VMs.
+One command installs OneAgent on the EC2 host and on all five VMs at the same time. On the host it uses full-stack monitoring and restarts nginx, so nginx is monitored: it is the entry point, and RUM needs it. The host appears as `ec2-host`. Locust keeps running un-instrumented unless you restart it. On the VMs it uses full-stack monitoring, host group `oneagent-vm-demo` and tags. Hosts appear in the tenant, but the running services are still not instrumented. Do not restart yet: step 10 is the demo of this state. Hosts that already have OneAgent are skipped. Estimate: 5 to 10 minutes.
 
 **9. Enable the Extension Execution Controller** (LAPTOP)
 
@@ -168,7 +170,7 @@ OneAgent is installed but the services were started before it, so they are not i
 ```
 /home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh
 ```
-Restarts every service, in dependency order, so OneAgent attaches to the new processes. Takes about a minute. Run it only once OneAgent is active on every VM: otherwise it stops with `OneAgent is not active on vm-<name>` before restarting anything, and you run it again. `web` and `LegacyController` appear 2 to 3 minutes after the restart, Smartscape updates in 5 to 8 (observed). The tenant settings in step 7 must be on first.
+Restarts the services on all VMs so OneAgent attaches to the new processes: PostgreSQL first, then the other VMs at the same time. It waits up to 2 minutes for OneAgent to be active on every VM, so you can run it right after the install; if one is still not active it stops before restarting anything. Takes about a minute. `web` and `LegacyController` appear 2 to 3 minutes after the restart, Smartscape updates in 5 to 8 (observed). The tenant settings in step 7 must be on first.
 
 **12. Demo: after the restart** (Dynatrace UI)
 
@@ -196,4 +198,15 @@ cp ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/config.env.example ~/Develo
 # edit config.env: set SSH_HOST=ubuntu@<public-ip> and SSH_KEY_FILE=~/.ssh/your-key.pem
 ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh status
 ```
-`access.sh off` closes port 80, `on 2h` opens it for two hours, and `tunnel` reaches the demo over SSH while it is off.
+`access.sh off` closes port 80, `on 2h` opens it for two hours, and `status` shows whether nginx is serving, whether an auto-off is pending, and whether the instance answers on port 80 from your machine.
+
+Instead of `config.env` you can pass the target on the command line, before the command:
+```
+~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh -i ~/.ssh/your-key.pem -H ubuntu@<public-ip> status
+```
+
+**SSH tunnel.** While access is off, use the demo yourself:
+```
+~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh -i ~/.ssh/your-key.pem -H ubuntu@<public-ip> tunnel
+```
+Then open `http://localhost:8080`. Give a port to use another one (`tunnel 9090`). Leave the command running and stop it with Ctrl+C. It forwards your local port over SSH straight to the web VM (`192.168.150.11:8080`), so it needs only SSH and works whether nginx is on or off. The traffic does not pass through nginx, so nginx and browser monitoring on the host do not see tunnel visits.

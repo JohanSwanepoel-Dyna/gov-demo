@@ -1,18 +1,35 @@
 #!/usr/bin/env bash
-# STEP 2 of the OneAgent demo. Restarts the app processes, in dependency order, so OneAgent injects into them.
-# Run on the EC2 host. Optional: pass VM names to restart only those (for example: 31-oneagent-restart.sh api).
+# STEP 2 of the OneAgent demo. Run on the EC2 host. One command: restarts the app services on every VM so OneAgent
+# injects into them. Waits up to 2 minutes for OneAgent to be active on each VM first, so it can run right after the install.
+# PostgreSQL restarts first (seconds), then the other VMs restart in parallel.
+# Optional: pass VM names to restart only those (for example: 31-oneagent-restart.sh api).
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"; . "$(dirname "$0")/vms.sh"
 
 TARGETS=${*:-$VMS}
-for n in $TARGETS; do
-  vm_ssh "$n" 'systemctl is-active oneagent >/dev/null' || die "OneAgent is not active on vm-$n, run 30-oneagent-install.sh first"
-done
-for n in $TARGETS; do
-  log "vm-$n: restarting ${VM_UNITS[$n]}"
-  vm_ssh "$n" "sudo systemctl restart ${VM_UNITS[$n]}"
-done
-log "done. New traffic should now produce traces, service flow and code-level data. Give it 1 to 2 minutes."
+
+wait_agent() { # name
+  local i
+  for i in $(seq 1 24); do
+    vm_ssh "$1" 'systemctl is-active oneagent >/dev/null' && return 0
+    sleep 5
+  done
+  echo "OneAgent is not active on vm-$1 after 2 minutes, run 30-oneagent-install.sh first"; return 1
+}
+restart_vm() { # name
+  log "vm-$1: restarting ${VM_UNITS[$1]}"
+  vm_ssh "$1" "sudo systemctl restart ${VM_UNITS[$1]}"
+}
+
+par_init
+for n in $TARGETS; do par_start "vm-$n" wait_agent "$n"; done
+par_wait || die "OneAgent is not ready on every VM, nothing was restarted"
+
+case " $TARGETS " in *" db "*) par_init; par_start vm-db restart_vm db; par_wait || die "PostgreSQL restart failed" ;; esac
+par_init
+for n in $TARGETS; do [ "$n" = db ] || par_start "vm-$n" restart_vm "$n"; done
+par_wait || die "restart failed on at least one VM, see above"
+log "done. New traffic should now produce traces, service flow and code-level data. Give it 2 to 3 minutes."
 
 cat <<'NOTE'
 
