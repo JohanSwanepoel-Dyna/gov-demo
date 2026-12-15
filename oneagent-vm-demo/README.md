@@ -40,6 +40,8 @@ The services only show up as real services with traces if the tenant has these e
 4. Extension Execution Controller on `vm-api` and `vm-llm`, needed for OTLP mode (full Smartscape). Run `scripts/36-tenant-eec.sh` on your laptop after every install (it sets the controller for the host group and for the two hosts) (needs dtctl logged in to the tenant; `--dry-run` previews).
 
 5. The Python services run in OTLP mode by default, as in the Kubernetes demo, so the tenant has one kind of Python service and the full Smartscape. `20-deploy-app.sh` deploys them exporting OpenTelemetry to OneAgent's local
+
+6. Browser monitoring: create a frontend named `gov-demo` once in the tenant UI (Experience Vitals, add a frontend). `scripts/37-tenant-config.sh frontend` (part of the full run) then adds the detection rules that send this demo's browser sessions, from the instance address and the SSH tunnel, to it instead of the tenant's catch-all frontend.
    OTLP endpoint (127.0.0.1:14499, no token), started as `python main.py` so OneAgent's Python module is not loaded
    and spans are not duplicated. The endpoint only exists once OneAgent is installed and the Extension Execution Controller is enabled in the tenant (item 4). Traces only, no metrics.
    In plain OneAgent mode Smartscape shows only `web` to `claims-api`. `35-otlp-mode.sh off` switches to OneAgent mode and `on` back; the mode you choose is remembered and a redeploy keeps it. `35-otlp-mode.sh status` shows it.

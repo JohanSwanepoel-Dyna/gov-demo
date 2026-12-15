@@ -50,7 +50,7 @@ Run from the EC2 host unless noted. Call them by full path.
 | `32-oneagent-uninstall.sh [vm...]` | Removes OneAgent and restarts the services, to repeat the demo. |
 | `33-oneagent-diag.sh` | Read-only: agent state, tenant server, injection and Python module per process. |
 | `34-python-check.sh` | Read-only: OneAgent libraries loaded into each Python service. |
-| `37-tenant-config.sh logs\|spans\|slos\|security\|dashboard [--dry-run]` | Laptop, dtctl. The demo's OpenPipeline pipelines (business events, deployment event, masking), their routing entries (appended to the shared routing tables, backup kept), the seven SLOs, Runtime Vulnerability Analytics for vm-legacy (only if the tenant has none), and the dashboard (built at run time with lookups, run it after the workload has produced data). Matches the host group, not a Kubernetes namespace. |
+| `37-tenant-config.sh logs\|spans\|slos\|security\|frontend\|dashboard [--dry-run]` | Laptop, dtctl. The demo's OpenPipeline pipelines (business events, deployment event, masking), their routing entries (appended to the shared routing tables, backup kept), the seven SLOs, Runtime Vulnerability Analytics for vm-legacy (only if the tenant has none), and the dashboard (built at run time with lookups, run it after the workload has produced data). Matches the host group, not a Kubernetes namespace. |
 | `36-tenant-eec.sh [--dry-run]` | Laptop, dtctl. Enables the Extension Execution Controller on vm-api and vm-llm (newest host of that name), skips hosts already set. |
 | `35-otlp-mode.sh on\|off\|status` | Switches the Python services between OneAgent mode and OTLP mode. See below. |
 | `40-load.sh start\|stop\|status` | Locust background traffic. `status` shows whether requests are still increasing. |

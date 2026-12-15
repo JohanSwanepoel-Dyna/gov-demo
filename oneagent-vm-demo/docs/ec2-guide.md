@@ -124,6 +124,7 @@ Set these before the demo. Tenant settings are applied with dtctl, so that part 
 - Monitored technologies: Python FastAPI and Python Starlette ON. `claims-api`, `llm-gateway` and `payment-worker` are FastAPI apps. With these off, `web` shows calls to them as unnamed outgoing calls and traces stop at `web`.
 - The Python technologies page must show no row in an inconsistent state (a red error there blocks Python monitoring).
 - Logs: log ingest enabled, and ingest rules must not exclude `/var/log/gov-demo/` or `/var/log/postgresql/`.
+- Browser monitoring: create a frontend named `gov-demo` once (Experience Vitals, add a frontend). Without it, browser sessions go to the tenant's catch-all frontend and the dashboard has no web experience tiles. The script below adds the detection rules that send this demo's sessions to it.
 
 If you change a setting after the install, restart the services (step 11).
 
@@ -131,7 +132,7 @@ From the demo folder on the laptop, with dtctl logged in to the tenant, one comm
 ```
 scripts/37-tenant-config.sh
 ```
-It is safe to run again and only adds what is missing. It does, in order: the rule that keeps Locust (the load generator on the EC2 host) out of the monitored services, which must be in place before OneAgent goes on the host; the log pipeline that creates the business events and the deployment event and masks TFN and Medicare numbers; the span pipeline that masks a TFN in recorded prompts; the seven SLOs; Runtime Vulnerability Analytics for `vm-legacy` (only if the tenant has none: it never changes an existing setting); and the dashboard. The routing tables are shared tenant settings: the script adds one entry, keeps a backup of the original in your temp folder and does nothing if the entry is already there. Any section can be run alone, for example `scripts/37-tenant-config.sh dashboard`.
+It is safe to run again and only adds what is missing. It does, in order: the rule that keeps Locust (the load generator on the EC2 host) out of the monitored services, which must be in place before OneAgent goes on the host; the log pipeline that creates the business events and the deployment event and masks TFN and Medicare numbers; the span pipeline that masks a TFN in recorded prompts; the seven SLOs; two frontend detection rules (the instance address from `SSH_HOST` in `config.env` or `DEMO_HOST`, and the SSH tunnel at `localhost:8080`) that send browser sessions to the `gov-demo` frontend instead of the catch-all one, which does nothing and says so if the frontend does not exist yet; Runtime Vulnerability Analytics for `vm-legacy` (only if the tenant has none: it never changes an existing setting); and the dashboard. The routing tables are shared tenant settings: the script adds one entry, keeps a backup of the original in your temp folder and does nothing if the entry is already there. Any section can be run alone, for example `scripts/37-tenant-config.sh dashboard`.
 
 The dashboard looks up the services and the RUM application in the tenant, so nothing tenant-specific is stored in the repo. The web experience tiles are left out until browser sessions have come through nginx; run the command again after some real visits to add them. It updates the same dashboard in place.
 

@@ -13,6 +13,12 @@
 #                                into business events (provider dcs.carer-portal) and the release change into a deployment event
 #   37-tenant-config.sh spans    OpenPipeline spans pipeline: masks a TFN in the recorded prompts and answers
 #   37-tenant-config.sh slos     the seven SLOs (skips any whose name already exists)
+#   37-tenant-config.sh frontend browser traffic detection: adds two frontend detection rules that send this demo's browser sessions to
+#                                a frontend named gov-demo (RUM_APP_NAME to change the name) instead of the catch-all frontend: one for
+#                                the instance address (DEMO_HOST, or SSH_HOST from config.env), one for the SSH tunnel (localhost:8080).
+#                                Create the frontend first, once, in the tenant UI (Experience Vitals, add a frontend named gov-demo):
+#                                the script finds it by name and says so if it is missing (it then does nothing and the rest of a full run carries on). Skips rules that exist. Rules take priority over
+#                                the catch-all, so only matching traffic moves.
 #   37-tenant-config.sh dashboard the demo dashboard. Run it last, once the app has had traffic for a while: it looks up the
 #                                services and the RUM application in the tenant, and the RUM tiles are left out until browser
 #                                sessions have come through nginx. Run it again later to add them (it updates in place).
@@ -32,10 +38,10 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 T="$HERE/tenant"
 HG=${OA_HOST_GROUP:-oneagent-vm-demo}
 SECTION=; DRY=
-for a in "$@"; do case "$a" in --dry-run) DRY=1;; logs|spans|slos|security|dashboard) SECTION=$a;; *) echo "usage: $0 [--dry-run] logs|spans|slos|security|dashboard" >&2; exit 1;; esac; done
+for a in "$@"; do case "$a" in --dry-run) DRY=1;; logs|spans|slos|security|frontend|dashboard) SECTION=$a;; *) echo "usage: $0 [--dry-run] logs|spans|slos|security|frontend|dashboard" >&2; exit 1;; esac; done
 if [ -z "$SECTION" ]; then
   "$(dirname "$0")/36-tenant-eec.sh" ${DRY:+--dry-run} --rule || exit 1; echo
-  for s in logs spans slos security dashboard; do "$0" ${DRY:+--dry-run} "$s" || exit 1; echo; done
+  for s in logs spans slos security frontend dashboard; do "$0" ${DRY:+--dry-run} "$s" || exit 1; echo; done
   exit 0
 fi
 
@@ -103,6 +109,37 @@ case "$SECTION" in
       "matchesValue(dt.host_group.id, \"$HG\")" \
       "$pid" oneagent-vm-demo-logs-routing-backup.json
     echo "  check in a few minutes: fetch bizevents, from: now()-15m | filter event.provider == \"dcs.carer-portal\" | summarize n = count(), by: {event.type}" ;;
+  frontend)
+    echo "== Frontend detection rules"
+    FE=${RUM_APP_NAME:-gov-demo}
+    HOST=${DEMO_HOST:-}
+    [ -n "$HOST" ] || HOST=$(grep -E '^SSH_HOST=' "$HERE/config.env" 2>/dev/null | head -1 | cut -d= -f2- | sed 's/^"//; s/"$//; s/.*@//' || true)
+    appid=$(dtctl get settings --schema builtin:rum.frontend.name -o json | python3 -c '
+import base64,json,re,sys
+for o in json.load(sys.stdin) or []:
+    if o["value"].get("frontendName")==sys.argv[1]:
+        raw=base64.urlsafe_b64decode(o["objectId"]+"="*(-len(o["objectId"])%4))
+        m=re.search(rb"APPLICATION\x00\x10([0-9A-F]{16})",raw)
+        if m: print("APPLICATION-"+m.group(1).decode()); break' "$FE")
+    if [ -z "$appid" ]; then
+      echo "  no frontend named $FE in the tenant. Create it once in the tenant UI (Experience Vitals, add a frontend named $FE), then run this again." >&2
+      exit 0
+    fi
+    echo "  frontend $FE found ($appid)"
+    dtctl get settings --schema builtin:rum.web.app-detection -o json > "$TMP/fe-rules.json"
+    rule() { # description matcher pattern
+      if python3 -c '
+import json,sys
+sys.exit(0 if any(o["value"].get("description")==sys.argv[1] for o in json.load(open(sys.argv[2])) or []) else 1)' "$1" "$TMP/fe-rules.json"; then
+        echo "  rule already present, skipping: $1"; return 0
+      fi
+      printf 'schemaId: builtin:rum.web.app-detection\nscope: environment\nvalue:\n  applicationId: %s\n  description: "%s"\n  matcher: %s\n  pattern: "%s"\n' "$appid" "$1" "$2" "$3" > "$TMP/fe-rule.yaml"
+      apply "$TMP/fe-rule.yaml"
+    }
+    if [ -n "$HOST" ]; then rule "gov-demo instance (oneagent-vm-demo)" DOMAIN_EQUALS "$HOST"
+    else echo "  no instance address: set DEMO_HOST or SSH_HOST in config.env to add the rule for the instance" >&2; fi
+    rule "gov-demo tunnel localhost:8080 (oneagent-vm-demo)" URL_CONTAINS "localhost:8080"
+    echo "  roll back: delete the two rules in Settings, Web and mobile monitoring, frontend detection rules. Sessions go back to the catch-all frontend." ;;
   spans)
     echo "== Spans pipeline and routing"
     pid=$(pipeline builtin:openpipeline.spans.pipelines "$T/spans-pipeline.yaml" pipeline_gov_demo_spans | tail -1)
