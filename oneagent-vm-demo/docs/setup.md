@@ -54,7 +54,7 @@ Run from the EC2 host unless noted. Call them by full path.
 | `36-tenant-eec.sh [--dry-run]` | Laptop, dtctl. Enables the Extension Execution Controller on vm-api and vm-llm (newest host of that name), skips hosts already set. |
 | `35-otlp-mode.sh on\|off\|status` | Switches the Python services between OneAgent mode and OTLP mode. See below. |
 | `40-load.sh start\|stop\|status` | Locust background traffic. `status` shows whether requests are still increasing. |
-| `access.sh status\|off\|on [2h]\|tunnel` | Run from the laptop. Stops or starts nginx over SSH. See below. |
+| `access.sh status\|off\|on [2h]\|tunnel` | Run from the laptop. Switches nginx between serving everyone and serving only 127.0.0.1 and the VM network, over SSH. See below. |
 
 ## Running the demo
 
@@ -101,9 +101,9 @@ web to claims-api edge. The older services from OneAgent mode stay listed withou
 
 ## External access switch
 
-`access.sh` (laptop) stops or starts nginx on the host, so port 80 closes and live connections drop. The VMs have no
+`access.sh` (laptop) switches nginx on the host between listening on all addresses (on) and listening only on 127.0.0.1 and the private VM network (off). Off closes port 80 to the outside and drops live connections, but nginx keeps running, so Locust's load and the tunnel still pass through it. The first use installs a small helper `/usr/local/sbin/demo-access` on the host and moves nginx's listen line into `/etc/nginx/demo-listen.inc`. The VMs have no
 inbound path from outside. SSH is untouched and security groups are not changed. `on 2h` switches itself off. `tunnel`
-reaches the demo through SSH while access is off. Config in `config.env` (`SSH_HOST`, `SSH_KEY_FILE`).
+reaches the demo through SSH and nginx, whether access is on or off. Config in `config.env` (`SSH_HOST`, `SSH_KEY_FILE`).
 
 ## Known behaviours
 

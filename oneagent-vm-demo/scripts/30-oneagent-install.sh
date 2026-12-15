@@ -53,7 +53,7 @@ install_vm() { # name
   vm_ssh "$n" 'systemctl is-active oneagent >/dev/null' && log "vm-$n: oneagent service active"
 }
 
-log "installing on the EC2 host and every VM at the same time, this takes 5 to 10 minutes"
+log "installing on the EC2 host and every VM at the same time, this takes about 2 minutes"
 par_init
 par_start ec2-host install_host
 for n in $VMS; do par_start "vm-$n" install_vm "$n"; done

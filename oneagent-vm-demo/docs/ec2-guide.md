@@ -35,10 +35,10 @@ $S/35-otlp-mode.sh status
 
 # LAPTOP: access switch and SSH tunnel (from the demo folder)
 scripts/access.sh -i <key> -H ubuntu@<public-ip> status    # off, on [2h]
-scripts/access.sh -i <key> -H ubuntu@<public-ip> tunnel    # http://localhost:8080 while access is off
+scripts/access.sh -i <key> -H ubuntu@<public-ip> tunnel    # http://localhost:8080 through nginx, on or off
 ```
 
-Timings from the clean run (observed): install on the five VMs 5 to 10 minutes; the Python services were in the tenant within minutes of the install, before any restart; `web` and `LegacyController` appeared 2 to 3 minutes after the restart. Wait for the install to finish before the restart: the script refuses to run if OneAgent is not yet active on a VM, and then restarts nothing. Run it again.
+Timings from the clean run (observed): install on the host and all five VMs about 2 minutes (1 min 41 s, with an installer 6 days old); the Python services were in the tenant within minutes of the install, before any restart; `web` and `LegacyController` appeared 2 to 3 minutes after the restart. Wait for the install to finish before the restart: the script refuses to run if OneAgent is not yet active on a VM, and then restarts nothing. Run it again.
 
 ## 1. Instance
 
@@ -147,7 +147,7 @@ In the tenant open Deploy OneAgent, Linux, and run the download command it shows
 ```
 /home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh
 ```
-One command installs OneAgent on the EC2 host and on all five VMs at the same time. On the host it uses full-stack monitoring and restarts nginx, so nginx is monitored: it is the entry point, and RUM needs it. The host appears as `ec2-host`. Locust keeps running un-instrumented unless you restart it. On the VMs it uses full-stack monitoring, host group `oneagent-vm-demo` and tags. Hosts appear in the tenant, but the running services are still not instrumented. Do not restart yet: step 10 is the demo of this state. Hosts that already have OneAgent are skipped. Estimate: 5 to 10 minutes.
+One command installs OneAgent on the EC2 host and on all five VMs at the same time. On the host it uses full-stack monitoring and restarts nginx, so nginx is monitored: it is the entry point, and RUM needs it. The host appears as `ec2-host`. Locust keeps running un-instrumented unless you restart it. On the VMs it uses full-stack monitoring, host group `oneagent-vm-demo` and tags. Hosts appear in the tenant, but the running services are still not instrumented. Do not restart yet: step 10 is the demo of this state. Hosts that already have OneAgent are skipped. Estimate: about 2 minutes.
 
 **9. Enable the Extension Execution Controller** (LAPTOP)
 
@@ -192,21 +192,21 @@ OTLP mode is the default: step 5 deploys the Python services in it, and a redepl
 
 ## 6. Access switch (LAPTOP)
 
-Stops or starts external access to the demo without touching AWS. It stops or starts nginx on the instance over SSH.
+Stops or starts external access to the demo without touching AWS. Over SSH it switches nginx between listening on all addresses (on) and listening only on 127.0.0.1 and the private VM network (off). nginx keeps running when off. The first use installs a small helper on the instance.
 ```
 cp ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/config.env.example ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/config.env
 # edit config.env: set SSH_HOST=ubuntu@<public-ip> and SSH_KEY_FILE=~/.ssh/your-key.pem
 ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh status
 ```
-`access.sh off` closes port 80, `on 2h` opens it for two hours, and `status` shows whether nginx is serving, whether an auto-off is pending, and whether the instance answers on port 80 from your machine.
+`access.sh off` closes port 80 to the outside (Locust's load and the tunnel still work), `on 2h` opens it for two hours, and `status` shows whether nginx is serving, whether an auto-off is pending, and whether the instance answers on port 80 from your machine.
 
 Instead of `config.env` you can pass the target on the command line, before the command:
 ```
 ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh -i ~/.ssh/your-key.pem -H ubuntu@<public-ip> status
 ```
 
-**SSH tunnel.** While access is off, use the demo yourself:
+**SSH tunnel.** Use the demo yourself, whether access is on or off:
 ```
 ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh -i ~/.ssh/your-key.pem -H ubuntu@<public-ip> tunnel
 ```
-Then open `http://localhost:8080`. Give a port to use another one (`tunnel 9090`). Leave the command running and stop it with Ctrl+C. It forwards your local port over SSH straight to the web VM (`192.168.150.11:8080`), so it needs only SSH and works whether nginx is on or off. The traffic does not pass through nginx, so nginx and browser monitoring on the host do not see tunnel visits.
+Then open `http://localhost:8080`. Give a port to use another one (`tunnel 9090`). Leave the command running and stop it with Ctrl+C. It forwards your local port over SSH to nginx on the instance (127.0.0.1:80), so it needs only SSH. The traffic passes through nginx, so nginx and browser monitoring on the host see tunnel visits.

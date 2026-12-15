@@ -37,9 +37,11 @@ grep -qE '^Active:[[:space:]]+yes' <<<"$netinfo" || sudo virsh net-start "$NET_N
 
 log "nginx reverse proxy: host :80 -> vm-web :8080"
 sudo rm -f /etc/nginx/sites-enabled/default
+# The listen addresses live in their own file so access.sh can switch them (on: all addresses, off: local and VM network only).
+[ -f /etc/nginx/demo-listen.inc ] || echo 'listen 80 default_server;' | sudo tee /etc/nginx/demo-listen.inc >/dev/null
 sudo tee /etc/nginx/conf.d/demo.conf >/dev/null <<NGX
 server {
-    listen 80 default_server;
+    include /etc/nginx/demo-listen.inc;
     server_name gov-demo;
     location / {
         proxy_pass http://${VM_IP[web]}:8080;

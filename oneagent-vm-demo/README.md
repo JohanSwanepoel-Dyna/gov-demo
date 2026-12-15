@@ -76,7 +76,7 @@ Exact commands with the LAPTOP and HOST split are in `docs/ec2-guide.md`. The wo
 | Step | Where | Command | Est. time |
 |---|---|---|---|
 | 8 | Dynatrace UI | Deploy OneAgent > Linux, run the shown download command on the EC2 host | 1 min |
-| 9 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (one command, all in parallel: the EC2 host itself, full-stack, restarts nginx so RUM and the front of the trace work, shows as `ec2-host`; and the five VMs. Hosts appear, services still blind) | 5 to 10 min |
+| 9 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/30-oneagent-install.sh /home/ubuntu/Dynatrace-OneAgent-Linux-<version>.sh` (one command, all in parallel: the EC2 host itself, full-stack, restarts nginx so RUM and the front of the trace work, shows as `ec2-host`; and the five VMs. Hosts appear, services still blind) | 2 min |
 | 10 | laptop | `scripts/36-tenant-eec.sh` once the hosts show in the tenant (needs dtctl) | 1 min |
 | 11 | Dynatrace UI | Show: hosts, processes and logs are there, `web` and `LegacyController` are not, Python services already are in OTLP mode (`docs/ec2-guide.md` step 10) | 5 min |
 | 12 | EC2 host | `/home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh` (services now instrumented) | 1 min, services in about 3, Smartscape in 5 to 8 (observed) |
@@ -92,12 +92,12 @@ Steps 10 and 13 are separate on purpose: the gap between them is the demo.
 
 ```
 ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh status     # ON or OFF, pending auto-off, plus a probe
-~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh off        # stop nginx on the host: port 80 closes and live connections are cut
-~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh on 2h      # start nginx; it switches itself off after 2h ("on" alone stays on)
-~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh tunnel     # use the demo yourself while OFF, over SSH, http://localhost:8080
+~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh off        # port 80 closes to the outside and live connections are cut; nginx keeps running locally
+~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh on 2h      # open port 80; it switches itself off after 2h ("on" alone stays on)
+~/Development/MCP-Sprint/gov_app/oneagent-vm-demo/scripts/access.sh tunnel     # use the demo yourself, on or off, over SSH and nginx, http://localhost:8080
 ```
 
 Design: the only thing serving the demo is nginx on the host. The five VMs sit on a private NAT network with no inbound
-path, so stopping nginx removes all external access. SSH stays up, so you can always get back in. It needs only your key
+path. Off makes nginx listen only on 127.0.0.1 and the private VM network, so nothing outside can connect, while nginx keeps running: the tunnel and Locust still go through it, so nginx and RUM see them. SSH stays up, so you can always get back in. It needs only your key
 file, and it changes neither your security group nor any IAM role. Give the key and host on the command line (`access.sh -i KEYFILE -H user@ip status`) or set `SSH_KEY_FILE` and `SSH_HOST` in `config.env`.
 Limit: it does not close SSH, and if your security group allows other ports to other services, those are not covered.
