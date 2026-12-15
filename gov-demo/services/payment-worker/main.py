@@ -154,9 +154,9 @@ def process_one():
     qid, claim_id, attempts = item["id"], item["claim_id"], item["attempts"]
     carrier = {k: item[k] for k in ("traceparent", "tracestate") if item[k]}
     with tracer.start_as_current_span(
-            "payment_queue process", context=propagate.extract(carrier), kind=SpanKind.CONSUMER,
+            "payment_queue receive", context=propagate.extract(carrier), kind=SpanKind.CONSUMER,
             attributes={"messaging.system": "postgresql", "messaging.destination.name": "payment_queue",
-                        "messaging.operation.type": "process", "claim.id": str(claim_id), "queue.attempt": attempts}) as span:
+                        "messaging.operation.type": "receive", "claim.id": str(claim_id), "queue.attempt": attempts}) as span:
         _process(qid, claim_id, attempts, span, item["queue_wait_ms"])
     return True
 
