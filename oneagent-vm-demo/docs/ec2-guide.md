@@ -2,6 +2,41 @@
 
 Region: us-east-1.
 
+## TL;DR
+
+Replace `<key>` and `<public-ip>`. HOST lines run on the instance, LAPTOP lines on your Mac. Details for each step follow below.
+
+```
+# LAPTOP: copy the folder, log in
+scp -i <key> -r ~/Development/MCP-Sprint/gov_app/oneagent-vm-demo ubuntu@<public-ip>:/home/ubuntu/
+ssh -i <key> ubuntu@<public-ip>
+
+# HOST: build (log out and in again after 00)
+S=/home/ubuntu/oneagent-vm-demo/scripts
+$S/00-host-setup.sh; exit
+$S/10-create-vms.sh
+$S/20-deploy-app.sh
+$S/40-load.sh start && $S/25-check.sh
+
+# LAPTOP: tenant configuration
+scripts/37-tenant-config.sh
+
+# HOST: demo (installer from Deploy OneAgent in the tenant)
+$S/29-oneagent-host.sh ~/Dynatrace-OneAgent-Linux-<version>.sh
+$S/30-oneagent-install.sh ~/Dynatrace-OneAgent-Linux-<version>.sh
+
+# LAPTOP: once the five hosts show in the tenant
+scripts/36-tenant-eec.sh
+
+# HOST: about 10 minutes after the install, then wait 3 minutes
+$S/31-oneagent-restart.sh
+$S/35-otlp-mode.sh status
+
+# Repeat: $S/32-oneagent-uninstall.sh, then 29 to 31 again. Start over: $S/99-teardown.sh
+```
+
+Timings from the clean run (observed): install on the five VMs 5 to 10 minutes; the Python services were in the tenant within minutes of the install, before any restart; `web` and `LegacyController` appeared 2 to 3 minutes after the restart. Wait for the install to finish before the restart: the script refuses to run if OneAgent is not yet active on a VM, and then restarts nothing. Run it again.
+
 ## 1. Instance
 
 * Image: Ubuntu Server 24.04 LTS, x86_64
@@ -127,13 +162,13 @@ OneAgent is installed but the services were started before it, so they are not i
 - Processes: each host lists its processes, including the services and PostgreSQL.
 - Logs: the application logs and PostgreSQL logs already arrive.
 - Smartscape: about 10 minutes after the install (observed), connections between the hosts appear, with no restart. OneAgent sees the network traffic between VMs.
-- Services: the Python services are not there as services, and a trace stops at `web`. This is the gap the restart closes.
+- Services: with OTLP mode (the default) `claims-api`, `payment-worker` and `llm-gateway` are already there. `web` and `LegacyController` are not, and a trace stops at `web`. This is the gap the restart closes.
 
 **11. Restart the services** (HOST)
 ```
 /home/ubuntu/oneagent-vm-demo/scripts/31-oneagent-restart.sh
 ```
-Restarts every service, in dependency order, so OneAgent attaches to the new processes. Takes about a minute. Services appear about 3 minutes after the restart, Smartscape updates in 5 to 8 (observed). The tenant settings in step 7 must be on first.
+Restarts every service, in dependency order, so OneAgent attaches to the new processes. Takes about a minute. Run it only once OneAgent is active on every VM: otherwise it stops with `OneAgent is not active on vm-<name>` before restarting anything, and you run it again. `web` and `LegacyController` appear 2 to 3 minutes after the restart, Smartscape updates in 5 to 8 (observed). The tenant settings in step 7 must be on first.
 
 **12. Demo: after the restart** (Dynatrace UI)
 
